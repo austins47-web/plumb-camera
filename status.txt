@@ -1,6 +1,8 @@
-run: 1
-commit: 7ba58df9728215ef50b5499d4d304c526b86a133
+run: 2
+branch: ios-dev
+commit: 86ef2e3805768802591c84c49a062bf0b1d309ee
+stage: compile
 status: success
-when: 2026-11-27T20:34:59Z
+when: 2026-11-27T22:33:56Z
 Xcode 16.4
 Build version 16F6
