@@ -1,0 +1,88 @@
++ APP=ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app
++ BUNDLE=com.austins47.plumb
+++ xcrun simctl list devices available -j
+++ python3 -c '
+import json, sys
+best = None
+for runtime, devices in json.load(sys.stdin)['\''devices'\''].items():
+    if '\''iOS'\'' not in runtime:
+        continue
+    for d in devices:
+        if d.get('\''isAvailable'\'') and d['\''name'\''].startswith('\''iPhone 16'\''):
+            key = (runtime, d['\''name'\''] == '\''iPhone 16'\'')
+            if best is None or key > best[0]:
+                best = (key, d['\''udid'\''])
+print(best[1] if best else '\'''\'')
+'
++ UDID=899104D2-8090-4D2F-A437-AB864F9B322B
++ '[' -z 899104D2-8090-4D2F-A437-AB864F9B322B ']'
++ xcrun simctl boot 899104D2-8090-4D2F-A437-AB864F9B322B
++ xcrun simctl bootstatus 899104D2-8090-4D2F-A437-AB864F9B322B -b
+Monitoring boot status for iPhone 16 (899104D2-8090-4D2F-A437-AB864F9B322B).
+Device already booted, nothing to do.
+
++ xcrun simctl install 899104D2-8090-4D2F-A437-AB864F9B322B ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app
++ mkdir -p /Users/runner/work/_temp/shots
++ shot object 7 -demo 1 -autoZoom YES
++ name=object
++ wait=7
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -autoZoom YES
+com.austins47.plumb: 6717
++ sleep 7
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/object.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/object.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/object.png
++ shot tapped 10 -demo 1 -autoZoom YES -demoTapX 0.68 -demoTapY 0.60
++ name=tapped
++ wait=10
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -autoZoom YES -demoTapX 0.68 -demoTapY 0.60
+com.austins47.plumb: 7895
++ sleep 10
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/tapped.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/tapped.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/tapped.png
++ shot person 9 -demo 2 -autoZoom YES
++ name=person
++ wait=9
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 2 -autoZoom YES
+com.austins47.plumb: 8430
++ sleep 9
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/person.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/person.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/person.png
++ shot options 5 -demo 1 -demoSheet YES
++ name=options
++ wait=5
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -demoSheet YES
+com.austins47.plumb: 9040
++ sleep 5
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/options.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/options.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/options.png
++ shot editor 30 -demo 1 -demoEdit YES
++ name=editor
++ wait=30
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -demoEdit YES
+com.austins47.plumb: 9637
++ sleep 30
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/editor.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/editor.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/editor.png
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl shutdown 899104D2-8090-4D2F-A437-AB864F9B322B
++ exit 0
