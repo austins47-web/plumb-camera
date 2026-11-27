@@ -1,12 +1,14 @@
 name: iOS build
 
-# Builds the native app on a GitHub Mac whenever anything under ios/ changes, publishes the
-# unsigned IPA as a release (AltStore signs it on install), and writes the build log to the
-# "ci" branch so compile errors can be read without opening the Actions page.
+# Builds the native app on a GitHub Mac whenever anything under ios/ changes.
+#  - checks the coach's reasoning with plain swiftc
+#  - builds for the simulator and screenshots the drawn demo scenes
+#  - builds the unsigned IPA; on main it is published as a release (AltStore signs it on install)
+# Status, logs and screenshots go to the "ci" branch so they can be read without the Actions page.
 
 on:
   push:
-    branches: [main]
+    branches: [main, ios-dev]
     paths:
       - 'ios/**'
       - '.github/workflows/ios.yml'
@@ -16,13 +18,16 @@ permissions:
   contents: write
 
 concurrency:
-  group: ios-build
+  group: ios-build-${{ github.ref_name }}
   cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -31,19 +36,46 @@ jobs:
           xcodebuild -version | tee "$RUNNER_TEMP/xcode.txt"
           brew install xcodegen
 
+      - name: Coach tests
+        run: |
+          set -o pipefail
+          swiftc -O ios/Sources/Coach.swift ios/Tests/main.swift -o "$RUNNER_TEMP/coachtest" 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          "$RUNNER_TEMP/coachtest" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+
       - name: Generate the Xcode project
         working-directory: ios
         run: xcodegen generate
 
-      - name: Build
-        id: build
+      - name: Build for the simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Plumb.xcodeproj -scheme Plumb -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Report the compile
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: bash ios/ci/report.sh compile
+
+      - name: Screenshots in the simulator
+        continue-on-error: true
+        timeout-minutes: 12
+        run: bash ios/ci/shots.sh 2>&1 | tee "$RUNNER_TEMP/shots.log"
+
+      - name: Build for iPhone
         working-directory: ios
         run: |
           set -o pipefail
           xcodebuild -project Plumb.xcodeproj -scheme Plumb -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee "$RUNNER_TEMP/build.log"
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            build 2>&1 | tee "$RUNNER_TEMP/device.log"
 
       - name: Package the IPA
         working-directory: ios
@@ -54,42 +86,14 @@ jobs:
           ls -la Plumb.ipa
 
       - name: Publish the IPA as a release
-        env:
-          GH_TOKEN: ${{ github.token }}
+        if: github.ref_name == 'main'
         run: |
           gh release create "native-${{ github.run_number }}" ios/Plumb.ipa \
             --title "Plumb native, build ${{ github.run_number }}" \
             --notes "Unsigned build of the native app for sideloading with AltStore. Commit ${{ github.sha }}."
 
-      - name: Write the build log to the ci branch
+      - name: Report
         if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           JOB_STATUS: ${{ job.status }}
-        run: |
-          cd "$RUNNER_TEMP"
-          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          if git clone --quiet --depth 1 --branch ci "$REMOTE" ci 2>/dev/null; then
-            cd ci
-          else
-            mkdir ci && cd ci && git init --quiet && git checkout --quiet -b ci && git remote add origin "$REMOTE"
-          fi
-          {
-            echo "run: ${GITHUB_RUN_NUMBER}"
-            echo "commit: ${GITHUB_SHA}"
-            echo "status: ${JOB_STATUS}"
-            echo "when: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            cat "$RUNNER_TEMP/xcode.txt" 2>/dev/null || true
-          } > status.txt
-          if [ -f "$RUNNER_TEMP/build.log" ]; then
-            grep -E "error:|warning: |BUILD (SUCCEEDED|FAILED)|^\*\* " "$RUNNER_TEMP/build.log" | sort -u | tail -200 > errors.txt || true
-            tail -c 40000 "$RUNNER_TEMP/build.log" > tail.txt || true
-          else
-            echo "no build log: the build step did not run" > errors.txt
-            : > tail.txt
-          fi
-          git config user.name "plumb-ci"
-          git config user.email "plumb-ci@users.noreply.github.com"
-          git add -A
-          git commit --quiet -m "build ${GITHUB_RUN_NUMBER}: ${JOB_STATUS}"
-          git push --quiet origin ci
+        run: bash ios/ci/report.sh final

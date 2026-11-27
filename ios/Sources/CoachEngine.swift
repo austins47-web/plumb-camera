@@ -1,0 +1,172 @@
+import CoreMotion
+import SwiftUI
+import UIKit
+
+/// Turns what the detectors find into what the screen shows and what the camera does:
+/// the subject, the advice, the level, auto zoom, the timer and auto shutter. Main thread only.
+final class CoachEngine: ObservableObject {
+    @Published var subject: Subject?
+    @Published var advice = Advice()
+    @Published var locked = false
+    @Published var tapped = false
+    @Published var tiltDeg: Double?
+    @Published var count = 0
+
+    @Published var guide: GuideKind = .thirds { didSet { UserDefaults.standard.set(guide.rawValue, forKey: "guide") } }
+    @Published var timerSeconds = 0 { didSet { UserDefaults.standard.set(timerSeconds, forKey: "timerSeconds") } }
+    @Published var autoZoom = true { didSet { UserDefaults.standard.set(autoZoom, forKey: "autoZoom"); if !autoZoom { camera?.zoomToBase() } } }
+    @Published var autoShutter = false { didSet { UserDefaults.standard.set(autoShutter, forKey: "autoShutter") } }
+    @Published var showLevel = true { didSet { UserDefaults.standard.set(showLevel, forKey: "showLevel") } }
+
+    private weak var camera: Camera?
+    private let motion = CMMotionManager()
+    private var lock = LockTracker()
+    private var shutter = AutoShutter()
+    private var countTimer: Timer?
+    private var tapAt: CFTimeInterval = 0
+    private var zoomAt: CFTimeInterval = 0
+    private var lostAt: CFTimeInterval?
+    private var lastAnchor: CGPoint?
+
+    init() {
+        let d = UserDefaults.standard
+        if let g = d.string(forKey: "guide"), let k = GuideKind(rawValue: g) { guide = k }
+        if [0, 3, 10].contains(d.integer(forKey: "timerSeconds")) { timerSeconds = d.integer(forKey: "timerSeconds") }
+        if let v = d.object(forKey: "autoZoom") as? Bool { autoZoom = v }
+        if let v = d.object(forKey: "autoShutter") as? Bool { autoShutter = v }
+        if let v = d.object(forKey: "showLevel") as? Bool { showLevel = v }
+    }
+
+    func attach(_ cam: Camera) {
+        camera = cam
+        cam.onDetections = { [weak self] found in self?.update(found) }
+        if cam.demo > 0 { tiltDeg = 0.6 }
+    }
+
+    // MARK: level
+
+    func start() {
+        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        motion.deviceMotionUpdateInterval = 1.0 / 15.0
+        motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+            guard let self = self, let g = m?.gravity else { return }
+            // Pointing at the floor or the sky there is no horizon to level against.
+            if abs(g.z) > 0.9 {
+                if self.tiltDeg != nil { self.tiltDeg = nil }
+                return
+            }
+            // Clockwise lean of the phone, in degrees, as you look at the screen.
+            let deg = atan2(g.x, -g.y) * 180 / Double.pi
+            let prev = self.tiltDeg ?? deg
+            let next = prev + (deg - prev) * 0.3
+            if self.tiltDeg == nil || abs(next - prev) > 0.05 { self.tiltDeg = next }
+        }
+    }
+
+    func stop() {
+        if motion.isDeviceMotionActive { motion.stopDeviceMotionUpdates() }
+        stopCount()
+    }
+
+    // MARK: each frame
+
+    func update(_ found: Detections) {
+        let now = CACurrentMediaTime()
+        if tapped, found.tracked == nil, now - tapAt > 0.8 { tapped = false }
+
+        var s = Coach.pick(found, near: subject?.centre)
+        if let n = s, let o = subject, n.kind == o.kind, Coach.dist(n.centre, o.centre) < 0.18 {
+            s = Coach.blend(o, n, 0.45)
+        }
+        let moved: CGFloat
+        if let a = s?.anchor, let l = lastAnchor { moved = Coach.dist(a, l) } else { moved = 1 }
+        lastAnchor = s?.anchor
+        subject = s
+
+        let held = lock.step(now: now, subject: s)
+        let isLocked = s != nil && held >= (tapped ? 0.35 : 0.7)
+        if isLocked != locked { locked = isLocked }
+
+        var next = Advice()
+        if let s = s {
+            next = Coach.place(s, guide: guide, wasAligned: advice.aligned)
+            if showLevel, let t = tiltDeg, abs(t) > 2, next.state != .cut {
+                next.primary = (t > 0 ? "Rotate left " : "Rotate right ") + "\(Int(abs(t).rounded()))°"
+                if next.state == .aligned { next.state = .move }
+            }
+        }
+        if next.aligned, !advice.aligned { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        if next != advice { advice = next }
+
+        if autoZoom, let cam = camera {
+            if let s = s {
+                lostAt = nil
+                if isLocked, now - zoomAt > 0.55 {
+                    let r = Coach.zoomRatio(s)
+                    if r >= 1.12 {
+                        cam.nudgeZoom(by: min(r, 1.5))
+                        zoomAt = now
+                    } else if r <= 0.88 {
+                        cam.nudgeZoom(by: max(r, 0.7))
+                        zoomAt = now
+                    }
+                }
+            } else if let l = lostAt {
+                if now - l > 1.2 { cam.zoomToBase() }
+            } else {
+                lostAt = now
+            }
+        }
+
+        if autoShutter, count == 0, let cam = camera, cam.ready, !cam.busy {
+            if shutter.step(now: now, present: s != nil, aligned: next.aligned, moved: moved) { startCount(2, step: 0.65) }
+        }
+    }
+
+    // MARK: choosing by hand
+
+    /// The user tapped a spot in the frame: follow whatever is there.
+    func tap(at p: CGPoint) {
+        var box = CGRect(x: p.x - 0.1, y: p.y - 0.075, width: 0.2, height: 0.15)
+        if let s = subject, s.box.contains(p), Coach.area(s.box) < 0.5 { box = s.box }
+        camera?.analyzer.track(Coach.clip(box))
+        tapped = true
+        tapAt = CACurrentMediaTime()
+        lock.reset()
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
+    func clearTap() {
+        camera?.analyzer.stopTracking()
+        tapped = false
+        lock.reset()
+    }
+
+    // MARK: shutter and timer
+
+    func pressShutter() {
+        if count > 0 { stopCount(); return }
+        if timerSeconds > 0 { startCount(timerSeconds, step: 1) } else { camera?.capture() }
+    }
+
+    private func startCount(_ n: Int, step: TimeInterval) {
+        countTimer?.invalidate()
+        count = n
+        countTimer = Timer.scheduledTimer(withTimeInterval: step, repeats: true) { [weak self] t in
+            guard let self = self else { t.invalidate(); return }
+            self.count -= 1
+            if self.count <= 0 {
+                t.invalidate()
+                self.countTimer = nil
+                self.count = 0
+                self.camera?.capture()
+            }
+        }
+    }
+
+    private func stopCount() {
+        countTimer?.invalidate()
+        countTimer = nil
+        if count != 0 { count = 0 }
+    }
+}

@@ -4,8 +4,8 @@ import SwiftUI
 import UIKit
 
 /// The camera itself: the phone's real capture pipeline, so photos are full-resolution stills with
-/// Apple's processing, and zoom moves between the actual lenses.
-final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
+/// Apple's processing, and zoom moves between the actual lenses. It also hands live frames to the analyzer.
+final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
 
     struct ZoomStop: Identifiable, Hashable {
         let id = UUID()
@@ -19,19 +19,49 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
     @Published var denied = false
     @Published var busy = false
     @Published var zoomStops: [ZoomStop] = []
-    @Published var zoom: CGFloat = 1
+    @Published var zoom: CGFloat = 1          // the stop the user chose
+    @Published var zoomShown: CGFloat = 1     // where the lens is now, as a multiple of the main lens
     @Published var saved = 0
     @Published var lastThumb: UIImage?
-    @Published var lastSize = ""
+    @Published var hasTorch = false
+    @Published var torchOn = false
+    @Published var demoFrame: UIImage?
 
     let session = AVCaptureSession()
+    let analyzer = Analyzer()
+    /// Called on the main thread with what was found in the latest frame.
+    var onDetections: ((Detections) -> Void)?
+    weak var previewLayer: AVCaptureVideoPreviewLayer?
+    /// Above zero there is no camera (the simulator): a drawn scene stands in so the coach can be checked.
+    let demo: Int
+
     private let queue = DispatchQueue(label: "plumb.camera")
+    private let videoQueue = DispatchQueue(label: "plumb.video")
     private let photoOutput = AVCapturePhotoOutput()
+    private let videoOutput = AVCaptureVideoDataOutput()
     private var device: AVCaptureDevice?
+    private var lastAnalysis: CFTimeInterval = 0
+    private var demoTimer: Timer?
+
+    // Zoom bookkeeping, main thread only. Factors are the device's own numbers.
+    private var mainFactor: CGFloat = 1
+    private var baseFactor: CGFloat = 1
+    private var capFactor: CGFloat = 1
+    private var targetFactor: CGFloat = 1
+
+    override init() {
+        var d = UserDefaults.standard.integer(forKey: "demo")
+        #if targetEnvironment(simulator)
+        if d == 0 { d = 1 }
+        #endif
+        demo = d
+        super.init()
+    }
 
     // MARK: start and stop
 
     func start() {
+        if demo > 0 { startDemo(); return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             queue.async { self.configure() }
@@ -49,15 +79,26 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
     }
 
     func stop() {
+        if demo > 0 { return }
         queue.async {
             if self.session.isRunning { self.session.stopRunning() }
         }
+        DispatchQueue.main.async { self.torchOn = false }
     }
 
     private func report(_ text: String, denied: Bool = false) {
         DispatchQueue.main.async {
             self.status = text
             if denied { self.denied = true }
+        }
+    }
+
+    private func upright(_ c: AVCaptureConnection?) {
+        guard let c = c else { return }
+        if #available(iOS 17.0, *) {
+            if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+        } else if c.isVideoOrientationSupported {
+            c.videoOrientation = .portrait
         }
     }
 
@@ -92,6 +133,12 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
             }
         }
         if let b = biggest { photoOutput.maxPhotoDimensions = b }
+
+        // Live frames for the coach, delivered upright so what it finds lines up with the preview.
+        videoOutput.alwaysDiscardsLateVideoFrames = true
+        videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
+        if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
+        upright(videoOutput.connection(with: .video))
         session.commitConfiguration()
         device = cam
 
@@ -105,37 +152,80 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
         if hasUltraWide { stops.append(ZoomStop(label: ".5", factor: cam.minAvailableVideoZoomFactor, shown: 0.5)) }
         stops.append(ZoomStop(label: "1", factor: main, shown: 1))
         stops.append(ZoomStop(label: "2", factor: main * 2, shown: 2))
+        var teleShown: CGFloat = 3
         if let tele = switches.last, tele > main * 2.2 {
             let shown = tele / main
+            teleShown = max(teleShown, shown)
             let text = shown == shown.rounded() ? String(Int(shown)) : String(format: "%.1f", Double(shown))
             stops.append(ZoomStop(label: text, factor: tele, shown: shown))
         }
         stops = stops.filter { $0.factor <= top }
+        // Auto zoom may go a little past the longest lens, but not into mush.
+        let cap = min(top, main * min(teleShown * 1.5, 8))
+        let torch = cam.hasTorch
 
-        setFactor(main, ramp: false)
+        setFactor(main, rate: 0)
         session.startRunning()
         DispatchQueue.main.async {
+            self.mainFactor = main
+            self.baseFactor = main
+            self.targetFactor = main
+            self.capFactor = cap
             self.zoomStops = stops
             self.zoom = 1
+            self.zoomShown = 1
+            self.hasTorch = torch
             self.ready = true
             self.status = ""
         }
     }
 
-    // MARK: zoom
+    // MARK: live frames
 
-    func setZoom(_ stop: ZoomStop) {
-        zoom = stop.shown
-        queue.async { self.setFactor(stop.factor, ramp: true) }
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let now = CACurrentMediaTime()
+        guard now - lastAnalysis >= 0.08, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastAnalysis = now
+        let found = analyzer.analyze(buffer: buffer)
+        DispatchQueue.main.async { self.onDetections?(found) }
     }
 
-    private func setFactor(_ factor: CGFloat, ramp: Bool) {
+    // MARK: zoom
+
+    /// The user picked a lens. Auto zoom works from here and comes back to here.
+    func setZoom(_ stop: ZoomStop) {
+        zoom = stop.shown
+        baseFactor = stop.factor
+        move(to: stop.factor, rate: 8)
+    }
+
+    /// Auto zoom: close in or back off by this ratio, never wider than the chosen lens.
+    func nudgeZoom(by ratio: CGFloat) {
+        let t = min(max(targetFactor * ratio, baseFactor), capFactor)
+        if abs(t - targetFactor) / targetFactor < 0.03 { return }
+        move(to: t, rate: 2.5)
+    }
+
+    func zoomToBase() {
+        if zoomedIn { move(to: baseFactor, rate: 3) }
+    }
+
+    var zoomedIn: Bool { targetFactor > baseFactor * 1.02 }
+
+    private func move(to factor: CGFloat, rate: Float) {
+        targetFactor = factor
+        zoomShown = factor / mainFactor
+        if demo > 0 { return }
+        queue.async { self.setFactor(factor, rate: rate) }
+    }
+
+    private func setFactor(_ factor: CGFloat, rate: Float) {
         guard let d = device else { return }
         do {
             try d.lockForConfiguration()
             let v = max(d.minAvailableVideoZoomFactor, min(factor, d.maxAvailableVideoZoomFactor))
-            if ramp {
-                d.ramp(toVideoZoomFactor: v, withRate: 8)
+            if rate > 0 {
+                d.ramp(toVideoZoomFactor: v, withRate: rate)
             } else {
                 d.videoZoomFactor = v
             }
@@ -145,10 +235,54 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
         }
     }
 
+    // MARK: focus and torch
+
+    /// Focus and expose for a point the user tapped in the preview.
+    func focus(atLayerPoint p: CGPoint) {
+        guard demo == 0, let layer = previewLayer else { return }
+        let point = layer.captureDevicePointConverted(fromLayerPoint: p)
+        queue.async {
+            guard let d = self.device else { return }
+            do {
+                try d.lockForConfiguration()
+                if d.isFocusPointOfInterestSupported {
+                    d.focusPointOfInterest = point
+                    if d.isFocusModeSupported(.continuousAutoFocus) { d.focusMode = .continuousAutoFocus }
+                }
+                if d.isExposurePointOfInterestSupported {
+                    d.exposurePointOfInterest = point
+                    if d.isExposureModeSupported(.continuousAutoExposure) { d.exposureMode = .continuousAutoExposure }
+                }
+                d.unlockForConfiguration()
+            } catch {
+                // the camera is busy; focus stays automatic
+            }
+        }
+    }
+
+    func setTorch(_ on: Bool) {
+        torchOn = on
+        if demo > 0 { return }
+        queue.async {
+            guard let d = self.device, d.hasTorch else { return }
+            do {
+                try d.lockForConfiguration()
+                d.torchMode = on ? .on : .off
+                d.unlockForConfiguration()
+            } catch {
+                // the camera is busy; the torch stays as it was
+            }
+        }
+    }
+
     // MARK: capture
 
     func capture() {
         guard ready, !busy else { return }
+        if demo > 0 {
+            status = "No camera here: this is the demo scene"
+            return
+        }
         busy = true
         queue.async {
             let settings: AVCapturePhotoSettings
@@ -159,13 +293,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
             }
             settings.photoQualityPrioritization = .quality
             settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
-            if let c = self.photoOutput.connection(with: .video) {
-                if #available(iOS 17.0, *) {
-                    if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
-                } else if c.isVideoOrientationSupported {
-                    c.videoOrientation = .portrait
-                }
-            }
+            self.upright(self.photoOutput.connection(with: .video))
             self.photoOutput.capturePhoto(with: settings, delegate: self)
         }
     }
@@ -202,7 +330,6 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
                     if ok {
                         self.saved += 1
                         self.lastThumb = thumb
-                        self.lastSize = size
                         self.status = size.isEmpty ? "Saved to Photos" : "Saved to Photos: " + size
                     } else {
                         self.status = "That photo did not save."
@@ -211,11 +338,95 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate {
             })
         }
     }
+
+    // MARK: demo scene
+
+    private func startDemo() {
+        guard demoTimer == nil else { return }
+        mainFactor = 1
+        baseFactor = 1
+        targetFactor = 1
+        capFactor = 4.5
+        zoomStops = [ZoomStop(label: ".5", factor: 0.5, shown: 0.5), ZoomStop(label: "1", factor: 1, shown: 1), ZoomStop(label: "2", factor: 2, shown: 2)]
+        zoom = 1
+        hasTorch = true
+        ready = true
+        status = ""
+        demoTick()
+        demoTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.demoTick() }
+    }
+
+    private func demoTick() {
+        let z = targetFactor
+        let scene = demo
+        videoQueue.async {
+            let made = DemoScene.render(scene: scene, zoom: z)
+            var found = Detections()
+            if let cg = made.image.cgImage { found = self.analyzer.analyze(image: cg) }
+            if let f = made.face { found.faces = [f] }
+            DispatchQueue.main.async {
+                self.demoFrame = made.image
+                self.onDetections?(found)
+            }
+        }
+    }
+}
+
+/// A drawn scene that stands in for the camera where there is none, so the coach, the overlay and auto
+/// zoom can be seen working. Scene 1 is an object for the vision models to find; scene 2 is a figure
+/// whose face box is supplied directly, since a drawing is not a face to the detector.
+enum DemoScene {
+    static func render(scene: Int, zoom: CGFloat) -> (image: UIImage, face: CGRect?) {
+        let size = CGSize(width: 540, height: 720)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let w = size.width, h = size.height
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let g = ctx.cgContext
+            g.translateBy(x: w / 2, y: h / 2)
+            g.scaleBy(x: zoom, y: zoom)
+            g.translateBy(x: -w / 2, y: -h / 2)
+            let far = CGRect(x: -w, y: -h, width: w * 3, height: h * 3)
+
+            UIColor(red: 0.17, green: 0.22, blue: 0.25, alpha: 1).setFill()
+            g.fill(far)
+            UIColor(red: 0.23, green: 0.19, blue: 0.16, alpha: 1).setFill()
+            g.fill(CGRect(x: -w, y: h * 0.72, width: w * 3, height: h * 2))
+
+            if scene == 2 {
+                UIColor(red: 0.21, green: 0.31, blue: 0.42, alpha: 1).setFill()
+                g.fillEllipse(in: CGRect(x: w * 0.16, y: h * 0.44, width: w * 0.36, height: h * 0.9))
+                UIColor(red: 0.74, green: 0.60, blue: 0.48, alpha: 1).setFill()
+                g.fill(CGRect(x: w * 0.315, y: h * 0.40, width: w * 0.05, height: h * 0.06))
+                g.fillEllipse(in: CGRect(x: w * 0.265, y: h * 0.30375, width: w * 0.15, height: h * 0.1125))
+            } else {
+                UIColor(white: 0, alpha: 0.35).setFill()
+                g.fillEllipse(in: CGRect(x: w * 0.575, y: h * 0.655, width: w * 0.21, height: h * 0.03))
+                let colors = [UIColor(red: 1.0, green: 0.72, blue: 0.35, alpha: 1).cgColor, UIColor(red: 0.86, green: 0.30, blue: 0.10, alpha: 1).cgColor] as CFArray
+                let c = CGPoint(x: w * 0.68, y: h * 0.60)
+                let r = w * 0.09
+                if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                    g.saveGState()
+                    g.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+                    g.clip()
+                    g.drawRadialGradient(grad, startCenter: CGPoint(x: c.x - r * 0.35, y: c.y - r * 0.35), startRadius: 0, endCenter: c, endRadius: r * 1.2, options: [.drawsAfterEndLocation])
+                    g.restoreGState()
+                }
+            }
+        }
+        var face: CGRect?
+        if scene == 2 {
+            let f = CGRect(x: 0.265, y: 0.30375, width: 0.15, height: 0.1125)
+            face = CGRect(x: 0.5 + (f.minX - 0.5) * zoom, y: 0.5 + (f.minY - 0.5) * zoom, width: f.width * zoom, height: f.height * zoom)
+        }
+        return (image, face)
+    }
 }
 
 /// The live picture from the camera.
 struct PreviewView: UIViewRepresentable {
-    let session: AVCaptureSession
+    let camera: Camera
 
     final class Backing: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
@@ -225,8 +436,9 @@ struct PreviewView: UIViewRepresentable {
     func makeUIView(context: Context) -> Backing {
         let v = Backing()
         v.backgroundColor = .black
-        v.previewLayer.session = session
+        v.previewLayer.session = camera.session
         v.previewLayer.videoGravity = .resizeAspectFill
+        camera.previewLayer = v.previewLayer
         return v
     }
 
