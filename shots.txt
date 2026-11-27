@@ -1,0 +1,165 @@
++ APP=ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app
++ BUNDLE=com.austins47.plumb
+++ xcrun simctl list devices available -j
+++ python3 -c '
+import json, sys
+best = None
+for runtime, devices in json.load(sys.stdin)['\''devices'\''].items():
+    if '\''iOS'\'' not in runtime:
+        continue
+    for d in devices:
+        if d.get('\''isAvailable'\'') and d['\''name'\''].startswith('\''iPhone 16'\''):
+            key = (runtime, d['\''name'\''] == '\''iPhone 16'\'')
+            if best is None or key > best[0]:
+                best = (key, d['\''udid'\''])
+print(best[1] if best else '\'''\'')
+'
++ UDID=899104D2-8090-4D2F-A437-AB864F9B322B
++ '[' -z 899104D2-8090-4D2F-A437-AB864F9B322B ']'
++ xcrun simctl boot 899104D2-8090-4D2F-A437-AB864F9B322B
++ xcrun simctl bootstatus 899104D2-8090-4D2F-A437-AB864F9B322B -b
+Monitoring boot status for iPhone 16 (899104D2-8090-4D2F-A437-AB864F9B322B).
+[2026-11-27 23:22:15 +0000] Status=2, isTerminal=NO, Elapsed=01:09.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:01 seconds
+
+[2026-11-27 23:22:16 +0000] Status=2, isTerminal=NO, Elapsed=01:10.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:02 seconds
+
+[2026-11-27 23:22:17 +0000] Status=2, isTerminal=NO, Elapsed=01:11.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:03 seconds
+
+[2026-11-27 23:22:18 +0000] Status=2, isTerminal=NO, Elapsed=01:12.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:04 seconds
+
+[2026-11-27 23:22:19 +0000] Status=2, isTerminal=NO, Elapsed=01:13.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:05 seconds
+
+[2026-11-27 23:22:20 +0000] Status=2, isTerminal=NO, Elapsed=01:14.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:06 seconds
+
+[2026-11-27 23:22:21 +0000] Status=2, isTerminal=NO, Elapsed=01:15.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:07 seconds
+
+[2026-11-27 23:22:28 +0000] Status=2, isTerminal=NO, Elapsed=01:22.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
+		Migration Elapsed:01:09 seconds
+
+[2026-11-27 23:22:31 +0000] Status=2, isTerminal=NO, Elapsed=01:25.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileSafari.migrator (MobileSafari.migrator)
+		Migration Elapsed:01:14 seconds
+
+[2026-11-27 23:22:36 +0000] Status=4, isTerminal=NO, Elapsed=01:30.
+	Waiting on System App
+
+[2026-11-27 23:22:39 +0000] Status=4, isTerminal=NO, Elapsed=01:33.
+	Waiting on System App
+
+[2026-11-27 23:22:40 +0000] Status=4, isTerminal=NO, Elapsed=01:34.
+	Waiting on System App
+
+[2026-11-27 23:22:41 +0000] Status=4, isTerminal=NO, Elapsed=01:36.
+	Waiting on System App
+
+[2026-11-27 23:22:43 +0000] Status=4, isTerminal=NO, Elapsed=01:37.
+	Waiting on System App
+
+[2026-11-27 23:22:45 +0000] Status=4, isTerminal=NO, Elapsed=01:39.
+	Waiting on System App
+
+[2026-11-27 23:22:52 +0000] Status=4294967295, isTerminal=YES, Elapsed=01:46.
+	Finished
+
++ xcrun simctl install 899104D2-8090-4D2F-A437-AB864F9B322B ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app
++ mkdir -p /Users/runner/work/_temp/shots
++ shot object 7 -demo 1 -autoZoom YES
++ name=object
++ wait=7
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -autoZoom YES
+com.austins47.plumb: 14005
++ sleep 7
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/object.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/object.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/object.png
++ shot tapped 14 -demo 1 -autoZoom YES -demoTapX 0.68 -demoTapY 0.60
++ name=tapped
++ wait=14
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -autoZoom YES -demoTapX 0.68 -demoTapY 0.60
+com.austins47.plumb: 14938
++ sleep 14
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/tapped.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/tapped.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/tapped.png
++ shot person 9 -demo 2 -autoZoom YES
++ name=person
++ wait=9
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 2 -autoZoom YES
+com.austins47.plumb: 15902
++ sleep 9
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/person.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/person.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/person.png
++ shot options 5 -demo 1 -demoSheet YES
++ name=options
++ wait=5
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -demoSheet YES
+com.austins47.plumb: 16286
++ sleep 5
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/options.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/options.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/options.png
++ shot editor 20 -demo 1 -demoEdit YES
++ name=editor
++ wait=20
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -demoEdit YES
+com.austins47.plumb: 17348
++ sleep 20
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/editor.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/editor.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/editor.png
++ xcrun simctl privacy 899104D2-8090-4D2F-A437-AB864F9B322B grant photos-add com.austins47.plumb
++ shot editor-save 40 -demo 1 -demoEdit YES -demoSave YES
++ name=editor-save
++ wait=40
++ shift 2
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -demoEdit YES -demoSave YES
+com.austins47.plumb: 18406
++ sleep 40
++ xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/editor-save.png
+Detected file type 'PNG' from extension
+Wrote screenshot to: /Users/runner/work/_temp/shots/editor-save.png
++ sips -Z 1400 /Users/runner/work/_temp/shots/editor-save.png
++ xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
++ xcrun simctl shutdown 899104D2-8090-4D2F-A437-AB864F9B322B
++ exit 0
