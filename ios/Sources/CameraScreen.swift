@@ -236,8 +236,13 @@ struct CameraScreen: View {
                     if let jpeg = DemoScene.render(scene: 1, zoom: 1).image.jpegData(compressionQuality: 0.9) { ed.add(photoData: jpeg) }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                    ed.demo = true
                     ed.open()
                     showEditor = true
+                }
+                if d.bool(forKey: "demoSave") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 18) { ed.demoPress("bSave") }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 28) { ed.demoPress("bDevice") }
                 }
             }
             if cam.demo > 0, d.object(forKey: "demoTapX") != nil {
@@ -267,9 +272,12 @@ struct CameraScreen: View {
             }
         }
         .fullScreenCover(isPresented: $showEditor) {
-            ZStack {
+            ZStack(alignment: .bottom) {
                 Theme.bg.ignoresSafeArea()
                 EditorView(editor: editor)
+                if !editor.demoNote.isEmpty {
+                    Chip(text: editor.demoNote, tint: Theme.ok).padding(.bottom, 70)
+                }
             }
         }
         .sheet(isPresented: $showOptions) {

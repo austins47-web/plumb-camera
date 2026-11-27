@@ -12,6 +12,9 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
     @Published var waiting = 0
     /// The page asked to go back to the camera.
     var onCamera: (() -> Void)?
+    /// In the demo scene only: what happened to the last save, so it can be seen in a screenshot.
+    @Published var demoNote = ""
+    var demo = false
 
     private(set) lazy var webView: WKWebView = makeWebView()
     private var photos: [String: URL] = [:]
@@ -161,15 +164,22 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
                 replyHandler(nil, "bad data")
                 return
             }
+            let note: (String) -> Void = { [weak self] text in
+                if self?.demo == true { self?.demoNote = text }
+            }
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
                 guard auth == .authorized || auth == .limited else {
-                    DispatchQueue.main.async { replyHandler(nil, "Photos access is off") }
+                    DispatchQueue.main.async {
+                        note("save refused: Photos access is off")
+                        replyHandler(nil, "Photos access is off")
+                    }
                     return
                 }
                 PHPhotoLibrary.shared().performChanges({
                     PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
                 }, completionHandler: { ok, _ in
                     DispatchQueue.main.async {
+                        note(ok ? "saved to Photos: \(data.count / 1024) KB" : "save failed")
                         if ok { replyHandler(true, nil) } else { replyHandler(nil, "not saved") }
                     }
                 })
@@ -177,6 +187,11 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
         default:
             replyHandler(nil, "unknown message")
         }
+    }
+
+    /// Demo scene only: press a button in the page by its id.
+    func demoPress(_ id: String) {
+        webView.evaluateJavaScript("(function () { var b = document.getElementById('" + id + "'); if (b) { b.click(); } return !!b; })();", completionHandler: nil)
     }
 
     /// If the system reclaims the page's memory, load it again so the editor is not left blank.

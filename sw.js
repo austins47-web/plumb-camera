@@ -1,6 +1,6 @@
 /* Plumb Camera, hosted copy: keeps the app, its two models and the library it runs them with on
    the device, so it opens from the home screen without a connection. */
-var CACHE = 'plumb-3';
+var CACHE = 'plumb-4';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'model/u2netp-weights.json', 'model/face-weights.json', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));
