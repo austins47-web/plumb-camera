@@ -19,62 +19,74 @@ print(best[1] if best else '\'''\'')
 + xcrun simctl boot 899104D2-8090-4D2F-A437-AB864F9B322B
 + xcrun simctl bootstatus 899104D2-8090-4D2F-A437-AB864F9B322B -b
 Monitoring boot status for iPhone 16 (899104D2-8090-4D2F-A437-AB864F9B322B).
-[2026-11-27 22:52:44 +0000] Status=2, isTerminal=NO, Elapsed=00:56.
+[2026-11-27 22:53:13 +0000] Status=2, isTerminal=NO, Elapsed=00:52.
 	Waiting on Data Migration
 		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
-		Migration Elapsed:00:49 seconds
+		Migration Elapsed:00:36 seconds
 
-[2026-11-27 22:52:45 +0000] Status=2, isTerminal=NO, Elapsed=00:57.
+[2026-11-27 22:53:14 +0000] Status=2, isTerminal=NO, Elapsed=00:53.
 	Waiting on Data Migration
 		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
-		Migration Elapsed:00:50 seconds
+		Migration Elapsed:00:37 seconds
 
-[2026-11-27 22:52:46 +0000] Status=2, isTerminal=NO, Elapsed=00:58.
+[2026-11-27 22:53:15 +0000] Status=2, isTerminal=NO, Elapsed=00:54.
 	Waiting on Data Migration
 		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
-		Migration Elapsed:00:51 seconds
+		Migration Elapsed:00:38 seconds
 
-[2026-11-27 22:52:51 +0000] Status=2, isTerminal=NO, Elapsed=01:03.
+[2026-11-27 22:53:16 +0000] Status=2, isTerminal=NO, Elapsed=00:55.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:39 seconds
+
+[2026-11-27 22:53:17 +0000] Status=2, isTerminal=NO, Elapsed=00:56.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:40 seconds
+
+[2026-11-27 22:53:18 +0000] Status=2, isTerminal=NO, Elapsed=00:57.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.-0LaunchServicesMigrator (00LaunchServicesMigrator.migrator, user-agnostic)
+		Migration Elapsed:00:41 seconds
+
+[2026-11-27 22:53:23 +0000] Status=2, isTerminal=NO, Elapsed=01:03.
 	Waiting on Data Migration
 		Reason:Running plugin com.apple.securityd.KeychainMigrator (KeychainMigrator.migrator, user-agnostic)
-		Migration Elapsed:00:52 seconds
+		Migration Elapsed:00:42 seconds
 
-[2026-11-27 22:52:54 +0000] Status=2, isTerminal=NO, Elapsed=01:06.
+[2026-11-27 22:53:26 +0000] Status=2, isTerminal=NO, Elapsed=01:06.
 	Waiting on Data Migration
-		Reason:Running plugin com.apple.MobileSafari.migrator (MobileSafari.migrator)
-		Migration Elapsed:00:56 seconds
+		Reason:Running plugin com.apple.appleaccount.mergebuddyprovisioningresponse.migrator (MergeBuddyProvisioningResponse.migrator)
+		Migration Elapsed:00:47 seconds
 
-[2026-11-27 22:52:56 +0000] Status=4, isTerminal=NO, Elapsed=01:08.
+[2026-11-27 22:53:29 +0000] Status=4, isTerminal=NO, Elapsed=01:08.
 	Waiting on System App
 
-[2026-11-27 22:52:57 +0000] Status=4, isTerminal=NO, Elapsed=01:10.
+[2026-11-27 22:53:31 +0000] Status=4, isTerminal=NO, Elapsed=01:10.
 	Waiting on System App
 
-[2026-11-27 22:53:00 +0000] Status=4, isTerminal=NO, Elapsed=01:12.
+[2026-11-27 22:53:31 +0000] Status=4, isTerminal=NO, Elapsed=01:11.
 	Waiting on System App
 
-[2026-11-27 22:53:01 +0000] Status=4, isTerminal=NO, Elapsed=01:13.
+[2026-11-27 22:53:32 +0000] Status=4, isTerminal=NO, Elapsed=01:11.
 	Waiting on System App
 
-[2026-11-27 22:53:02 +0000] Status=4, isTerminal=NO, Elapsed=01:14.
+[2026-11-27 22:53:33 +0000] Status=4, isTerminal=NO, Elapsed=01:12.
 	Waiting on System App
 
-[2026-11-27 22:53:02 +0000] Status=4, isTerminal=NO, Elapsed=01:15.
+[2026-11-27 22:53:34 +0000] Status=4, isTerminal=NO, Elapsed=01:13.
 	Waiting on System App
 
-[2026-11-27 22:53:03 +0000] Status=4, isTerminal=NO, Elapsed=01:16.
+[2026-11-27 22:53:34 +0000] Status=4, isTerminal=NO, Elapsed=01:13.
 	Waiting on System App
 
-[2026-11-27 22:53:04 +0000] Status=4, isTerminal=NO, Elapsed=01:17.
+[2026-11-27 22:53:35 +0000] Status=4, isTerminal=NO, Elapsed=01:14.
 	Waiting on System App
 
-[2026-11-27 22:53:05 +0000] Status=4, isTerminal=NO, Elapsed=01:17.
+[2026-11-27 22:53:37 +0000] Status=4, isTerminal=NO, Elapsed=01:16.
 	Waiting on System App
 
-[2026-11-27 22:53:06 +0000] Status=4, isTerminal=NO, Elapsed=01:18.
-	Waiting on System App
-
-[2026-11-27 22:53:14 +0000] Status=4294967295, isTerminal=YES, Elapsed=01:26.
+[2026-11-27 22:53:41 +0000] Status=4294967295, isTerminal=YES, Elapsed=01:20.
 	Finished
 
 + xcrun simctl install 899104D2-8090-4D2F-A437-AB864F9B322B ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app
@@ -85,7 +97,7 @@ Monitoring boot status for iPhone 16 (899104D2-8090-4D2F-A437-AB864F9B322B).
 + shift 2
 + xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
 + xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -autoZoom YES
-com.austins47.plumb: 5859
+com.austins47.plumb: 5727
 + sleep 7
 + xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/object.png
 Detected file type 'PNG' from extension
@@ -97,7 +109,7 @@ Wrote screenshot to: /Users/runner/work/_temp/shots/object.png
 + shift 2
 + xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
 + xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -autoZoom YES -demoTapX 0.68 -demoTapY 0.60
-com.austins47.plumb: 6725
+com.austins47.plumb: 6935
 + sleep 10
 + xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/tapped.png
 Detected file type 'PNG' from extension
@@ -109,7 +121,7 @@ Wrote screenshot to: /Users/runner/work/_temp/shots/tapped.png
 + shift 2
 + xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
 + xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 2 -autoZoom YES
-com.austins47.plumb: 7520
+com.austins47.plumb: 7424
 + sleep 9
 + xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/person.png
 Detected file type 'PNG' from extension
@@ -121,7 +133,7 @@ Wrote screenshot to: /Users/runner/work/_temp/shots/person.png
 + shift 2
 + xcrun simctl terminate 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb
 + xcrun simctl launch 899104D2-8090-4D2F-A437-AB864F9B322B com.austins47.plumb -demo 1 -demoSheet YES
-com.austins47.plumb: 8326
+com.austins47.plumb: 8281
 + sleep 5
 + xcrun simctl io 899104D2-8090-4D2F-A437-AB864F9B322B screenshot /Users/runner/work/_temp/shots/options.png
 Detected file type 'PNG' from extension
