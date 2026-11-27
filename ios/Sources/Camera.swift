@@ -42,6 +42,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
     private var device: AVCaptureDevice?
     private var lastAnalysis: CFTimeInterval = 0
     private var demoTimer: Timer?
+    private var demoZoom: CGFloat = 1
 
     // Zoom bookkeeping, main thread only. Factors are the device's own numbers.
     private var mainFactor: CGFloat = 1
@@ -365,7 +366,10 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
     }
 
     private func demoTick() {
-        let z = targetFactor
+        // The drawn scene zooms a step at a time, like a lens gliding, so following and auto zoom are exercised properly.
+        if demoZoom < targetFactor { demoZoom = min(targetFactor, demoZoom * 1.1) } else if demoZoom > targetFactor { demoZoom = max(targetFactor, demoZoom / 1.1) }
+        let z = demoZoom
+        let moving = demoZoom != targetFactor
         let scene = demo
         videoQueue.async {
             let made = DemoScene.render(scene: scene, zoom: z)
@@ -373,6 +377,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
             if let cg = made.image.cgImage { found = self.analyzer.analyze(image: cg) }
             if let f = made.face { found.faces = [f] }
             found.zoom = z
+            found.ramping = moving
             DispatchQueue.main.async {
                 self.demoFrame = made.image
                 self.onDetections?(found)

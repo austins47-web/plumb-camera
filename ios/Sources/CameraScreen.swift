@@ -224,6 +224,12 @@ struct CameraScreen: View {
             coach.attach(cam)
             cam.start()
             coach.start()
+            // In the demo scene a tap can be asked for at launch, so following a tapped subject can be checked.
+            let d = UserDefaults.standard
+            if cam.demo > 0, d.object(forKey: "demoTapX") != nil {
+                let p = CGPoint(x: d.double(forKey: "demoTapX"), y: d.double(forKey: "demoTapY"))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { coach.tap(at: p) }
+            }
         }
         .onChange(of: phase) { p in
             if p == .active {
