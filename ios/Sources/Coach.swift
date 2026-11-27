@@ -45,6 +45,8 @@ struct Detections {
     /// The lens zoom this frame was taken at, and whether the lens was still moving.
     var zoom: CGFloat = 1
     var ramping = false
+    /// How following the tapped subject went on this frame. Shown only in the demo scene.
+    var note = ""
 }
 
 struct Subject: Equatable {

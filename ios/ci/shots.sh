@@ -33,6 +33,7 @@ shot object 7 -demo 1 -autoZoom YES
 shot tapped 10 -demo 1 -autoZoom YES -demoTapX 0.68 -demoTapY 0.60
 shot person 9 -demo 2 -autoZoom YES
 shot options 5 -demo 1 -demoSheet YES
+shot editor 30 -demo 1 -demoEdit YES
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1
 xcrun simctl shutdown "$UDID" >/dev/null 2>&1
 exit 0

@@ -117,11 +117,14 @@ final class Analyzer {
                 if let o = first as? VNDetectedObjectObservation, o.confidence >= 0.3 {
                     r.inputObservation = o
                     d.tracked = Analyzer.flip(o.boundingBox)
+                    d.note = String(format: "following %.2f", o.confidence)
                 } else {
+                    d.note = "lost it: " + (first.map { String(format: "%.2f", $0.confidence) } ?? "no result")
                     trackRequest = nil
                     sequence = VNSequenceRequestHandler()
                 }
             } catch {
+                d.note = "following failed: " + error.localizedDescription
                 trackRequest = nil
                 sequence = VNSequenceRequestHandler()
             }

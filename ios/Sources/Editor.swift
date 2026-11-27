@@ -1,0 +1,211 @@
+import ImageIO
+import Photos
+import SwiftUI
+import UIKit
+import WebKit
+
+/// The editor is the same page as the web version, shipped inside the app and shown in a web view,
+/// so reframing, Auto, looks, blur behind and the roll all behave exactly as they do there.
+/// This class serves the page's files, hands it the photos the camera takes, and saves what it exports.
+final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
+    /// Photos taken since the editor last had them.
+    @Published var waiting = 0
+    /// The page asked to go back to the camera.
+    var onCamera: (() -> Void)?
+
+    private(set) lazy var webView: WKWebView = makeWebView()
+    private var photos: [String: URL] = [:]
+    private var queue: [String] = []
+    private var pageReady = false
+    private var loaded = false
+    private var counter = 0
+    private let work = DispatchQueue(label: "plumb.editor")
+
+    private func makeWebView() -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(self, forURLScheme: "plumb")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "plumb")
+        let view = WKWebView(frame: .zero, configuration: config)
+        let ground = UIColor(red: 0.098, green: 0.102, blue: 0.102, alpha: 1)
+        view.isOpaque = false
+        view.backgroundColor = ground
+        view.scrollView.backgroundColor = ground
+        view.scrollView.bounces = false
+        view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.navigationDelegate = self
+        return view
+    }
+
+    /// Load the page if it is not loaded yet, and hand over anything the camera has taken.
+    func open() {
+        if !loaded, let url = URL(string: "plumb://app/index.html") {
+            loaded = true
+            webView.load(URLRequest(url: url))
+        }
+        flush()
+    }
+
+    /// A photo the camera just took. A copy sized for editing is made off the main thread and kept for the page.
+    func add(photoData: Data) {
+        work.async {
+            guard let file = Editor.editingCopy(of: photoData) else { return }
+            DispatchQueue.main.async {
+                self.counter += 1
+                let path = "native/photo/\(self.counter).jpg"
+                self.photos[path] = file
+                self.queue.append(path)
+                self.waiting = self.queue.count
+            }
+        }
+    }
+
+    /// An upright JPEG no longer than the editor can use on its long side. The full-size original is already in Photos.
+    private static func editingCopy(of data: Data) -> URL? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 4608,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.92) else { return nil }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("plumb-" + UUID().uuidString + ".jpg")
+        do {
+            try jpeg.write(to: file, options: .atomic)
+            return file
+        } catch {
+            return nil
+        }
+    }
+
+    private func flush() {
+        guard pageReady, !queue.isEmpty else { return }
+        let list = queue
+        queue = []
+        waiting = 0
+        guard let json = try? JSONSerialization.data(withJSONObject: list), let text = String(data: json, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("if (window.__plumbNative) { window.__plumbNative.add(" + text + "); } true;", completionHandler: nil)
+    }
+
+    // MARK: the page's files
+
+    private static func mime(_ path: String) -> String {
+        switch (path as NSString).pathExtension.lowercased() {
+        case "html": return "text/html; charset=utf-8"
+        case "js": return "text/javascript; charset=utf-8"
+        case "json": return "application/json"
+        case "css": return "text/css; charset=utf-8"
+        case "jpg", "jpeg": return "image/jpeg"
+        case "png": return "image/png"
+        case "webmanifest": return "application/manifest+json"
+        case "txt": return "text/plain; charset=utf-8"
+        default: return "application/octet-stream"
+        }
+    }
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url else {
+            urlSchemeTask.didFailWithError(NSError(domain: NSURLErrorDomain, code: NSURLErrorBadURL, userInfo: nil))
+            return
+        }
+        var path = url.path
+        while path.hasPrefix("/") { path.removeFirst() }
+        if path.isEmpty { path = "index.html" }
+
+        var file: URL?
+        var once = false
+        if path.hasPrefix("native/photo/") {
+            file = photos[path]
+            once = true
+        } else if !path.contains("..") {
+            file = Bundle.main.resourceURL?.appendingPathComponent("web").appendingPathComponent(path)
+        }
+        var data: Data?
+        if let f = file { data = try? Data(contentsOf: f) }
+        let body = data ?? Data()
+        let headers = ["Content-Type": data == nil ? "text/plain" : Editor.mime(path), "Content-Length": String(body.count), "Cache-Control": "no-store"]
+        guard let response = HTTPURLResponse(url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: headers) else {
+            urlSchemeTask.didFailWithError(NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotParseResponse, userInfo: nil))
+            return
+        }
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(body)
+        urlSchemeTask.didFinish()
+        // The page keeps its own copy of a photo once it has read it.
+        if once, data != nil, let f = file {
+            photos.removeValue(forKey: path)
+            try? FileManager.default.removeItem(at: f)
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+
+    // MARK: messages from the page
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let body = message.body as? [String: Any], let type = body["type"] as? String else {
+            replyHandler(nil, "bad message")
+            return
+        }
+        switch type {
+        case "ready":
+            pageReady = true
+            replyHandler(true, nil)
+            flush()
+        case "camera":
+            replyHandler(true, nil)
+            onCamera?()
+        case "save":
+            guard let text = body["data"] as? String, let data = Data(base64Encoded: text) else {
+                replyHandler(nil, "bad data")
+                return
+            }
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
+                guard auth == .authorized || auth == .limited else {
+                    DispatchQueue.main.async { replyHandler(nil, "Photos access is off") }
+                    return
+                }
+                PHPhotoLibrary.shared().performChanges({
+                    PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                }, completionHandler: { ok, _ in
+                    DispatchQueue.main.async {
+                        if ok { replyHandler(true, nil) } else { replyHandler(nil, "not saved") }
+                    }
+                })
+            }
+        default:
+            replyHandler(nil, "unknown message")
+        }
+    }
+
+    /// If the system reclaims the page's memory, load it again so the editor is not left blank.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        pageReady = false
+        webView.reload()
+    }
+}
+
+/// Puts the editor's one web view on screen. The same view is reused each time, so the roll stays loaded.
+struct EditorView: UIViewRepresentable {
+    let editor: Editor
+
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView()
+        host.backgroundColor = UIColor(red: 0.098, green: 0.102, blue: 0.102, alpha: 1)
+        attach(to: host)
+        return host
+    }
+
+    func updateUIView(_ host: UIView, context: Context) {
+        if editor.webView.superview !== host { attach(to: host) }
+    }
+
+    private func attach(to host: UIView) {
+        let web = editor.webView
+        web.removeFromSuperview()
+        web.frame = host.bounds
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.addSubview(web)
+    }
+}

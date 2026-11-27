@@ -11,6 +11,8 @@ on:
     branches: [main, ios-dev]
     paths:
       - 'ios/**'
+      - 'index.html'
+      - 'model/**'
       - '.github/workflows/ios.yml'
   workflow_dispatch:
 
@@ -41,6 +43,24 @@ jobs:
           set -o pipefail
           swiftc -O ios/Sources/Coach.swift ios/Tests/main.swift -o "$RUNNER_TEMP/coachtest" 2>&1 | tee "$RUNNER_TEMP/tests.log"
           "$RUNNER_TEMP/coachtest" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+
+      - name: Put the editor's files together
+        run: |
+          set -e
+          mkdir -p ios/web/model
+          cp index.html ios/web/index.html
+          cp model/u2netp-weights.json model/face-weights.json ios/web/model/
+          cd "$RUNNER_TEMP"
+          npm pack @tensorflow/tfjs@4.22.0 --silent
+          tar -xzf tensorflow-tfjs-4.22.0.tgz package/dist/tf.min.js
+          echo "300dfae273d20b4046f46a06d735688f03675a807561e9bcb5f664eb2f3d2831  package/dist/tf.min.js" | shasum -a 256 -c -
+          cp package/dist/tf.min.js "$GITHUB_WORKSPACE/ios/web/tf.min.js"
+          cat > "$GITHUB_WORKSPACE/ios/web/THIRD-PARTY.txt" <<'TXT'
+          TensorFlow.js 4.22.0 (tf.min.js), Apache License 2.0, https://github.com/tensorflow/tfjs
+          U2-Net-p weights (model/u2netp-weights.json), Apache License 2.0, https://github.com/xuebinqin/U-2-Net
+          BlazeFace weights (model/face-weights.json), Apache License 2.0, MediaPipe, https://github.com/google-ai-edge/mediapipe
+          TXT
+          ls -la "$GITHUB_WORKSPACE/ios/web" "$GITHUB_WORKSPACE/ios/web/model"
 
       - name: Generate the Xcode project
         working-directory: ios

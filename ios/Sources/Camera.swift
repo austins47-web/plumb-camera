@@ -31,6 +31,8 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
     let analyzer = Analyzer()
     /// Called on the main thread with what was found in the latest frame.
     var onDetections: ((Detections) -> Void)?
+    /// Called with each photo as it is taken, so the editor can have it.
+    var onPhoto: ((Data) -> Void)?
     weak var previewLayer: AVCaptureVideoPreviewLayer?
     /// Above zero there is no camera (the simulator): a drawn scene stands in so the coach can be checked.
     let demo: Int
@@ -315,6 +317,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
             }
             return
         }
+        onPhoto?(data)
         let full = UIImage(data: data)
         let thumb = full?.preparingThumbnail(of: CGSize(width: 160, height: 160))
         var size = ""
@@ -380,6 +383,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
             found.ramping = moving
             DispatchQueue.main.async {
                 self.demoFrame = made.image
+                if !found.note.isEmpty { self.status = found.note }
                 self.onDetections?(found)
             }
         }

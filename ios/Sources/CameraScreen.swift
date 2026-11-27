@@ -194,6 +194,8 @@ struct OptionsSheet: View {
 struct CameraScreen: View {
     @StateObject private var cam = Camera()
     @StateObject private var coach = CoachEngine()
+    @StateObject private var editor = Editor()
+    @State private var showEditor = false
     @Environment(\.scenePhase) private var phase
     @State private var showOptions = UserDefaults.standard.bool(forKey: "demoSheet")
 
@@ -224,8 +226,20 @@ struct CameraScreen: View {
             coach.attach(cam)
             cam.start()
             coach.start()
-            // In the demo scene a tap can be asked for at launch, so following a tapped subject can be checked.
+            let ed = editor
+            cam.onPhoto = { data in ed.add(photoData: data) }
+            editor.onCamera = { showEditor = false }
+            // In the demo scene a tap or the editor can be asked for at launch, so both can be checked.
             let d = UserDefaults.standard
+            if cam.demo > 0, d.bool(forKey: "demoEdit") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if let jpeg = DemoScene.render(scene: 1, zoom: 1).image.jpegData(compressionQuality: 0.9) { ed.add(photoData: jpeg) }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                    ed.open()
+                    showEditor = true
+                }
+            }
             if cam.demo > 0, d.object(forKey: "demoTapX") != nil {
                 let p = CGPoint(x: d.double(forKey: "demoTapX"), y: d.double(forKey: "demoTapY"))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { coach.tap(at: p) }
@@ -233,11 +247,29 @@ struct CameraScreen: View {
         }
         .onChange(of: phase) { p in
             if p == .active {
-                cam.start()
-                coach.start()
+                if !showEditor {
+                    cam.start()
+                    coach.start()
+                }
             } else if p == .background {
                 cam.stop()
                 coach.stop()
+            }
+        }
+        .onChange(of: showEditor) { on in
+            // The camera rests while the editor is up.
+            if on {
+                cam.stop()
+                coach.stop()
+            } else {
+                cam.start()
+                coach.start()
+            }
+        }
+        .fullScreenCover(isPresented: $showEditor) {
+            ZStack {
+                Theme.bg.ignoresSafeArea()
+                EditorView(editor: editor)
             }
         }
         .sheet(isPresented: $showOptions) {
@@ -375,27 +407,35 @@ struct CameraScreen: View {
 
     private var bottomRow: some View {
         HStack {
-            ZStack {
-                if let t = cam.lastThumb {
-                    Image(uiImage: t).resizable().scaledToFill()
-                } else {
-                    Color.white.opacity(0.1)
+            Button(action: {
+                editor.open()
+                showEditor = true
+            }) {
+                ZStack {
+                    if let t = cam.lastThumb {
+                        Image(uiImage: t).resizable().scaledToFill()
+                    } else {
+                        Color.white.opacity(0.1)
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                    if editor.waiting > 0 {
+                        Text("\(editor.waiting)")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Theme.accent)
+                            .clipShape(Capsule())
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                            .padding(3)
+                    }
                 }
-                if cam.saved > 0 {
-                    Text("\(cam.saved)")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Theme.chip)
-                        .clipShape(Capsule())
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .padding(3)
-                }
+                .frame(width: 56, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             }
-            .frame(width: 56, height: 56)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .accessibilityLabel("\(cam.saved) photos saved")
+            .accessibilityLabel(editor.waiting > 0 ? "Open the editor. \(editor.waiting) new photos" : "Open the editor")
 
             Spacer()
 

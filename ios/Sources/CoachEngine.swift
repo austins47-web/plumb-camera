@@ -124,7 +124,7 @@ final class CoachEngine: ObservableObject {
     /// The user tapped a spot in the frame: follow whatever is there.
     func tap(at p: CGPoint) {
         var box = CGRect(x: p.x - 0.1, y: p.y - 0.075, width: 0.2, height: 0.15)
-        if let s = subject, s.box.contains(p), Coach.area(s.box) < 0.5 { box = s.box }
+        if let s = subject, s.kind == .face || s.kind == .body || s.kind == .animal, s.box.contains(p), Coach.area(s.box) < 0.5 { box = s.box }
         camera?.analyzer.track(Coach.clip(box))
         tapped = true
         tapAt = CACurrentMediaTime()

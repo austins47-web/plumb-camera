@@ -1,0 +1,7 @@
+ios/web/
+ios/*.xcodeproj
+ios/Info.plist
+ios/build/
+ios/simbuild/
+ios/Payload/
+ios/*.ipa
