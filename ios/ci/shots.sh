@@ -36,6 +36,8 @@ shot options 5 -demo 1 -demoSheet YES
 shot editor 20 -demo 1 -demoEdit YES
 xcrun simctl privacy "$UDID" grant photos-add "$BUNDLE"
 shot editor-save 40 -demo 1 -demoEdit YES -demoSave YES
+shot dump 40 -demo 1 -demoDump YES
+shot dump-save 80 -demo 1 -demoDump YES -demoSave YES
 xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1
 xcrun simctl shutdown "$UDID" >/dev/null 2>&1
 exit 0

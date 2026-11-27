@@ -19,6 +19,8 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
     private(set) lazy var webView: WKWebView = makeWebView()
     private var photos: [String: URL] = [:]
     private var queue: [String] = []
+    private var scripts: [String] = []
+    private var demoSaves = 0
     private var pageReady = false
     private var loaded = false
     private var counter = 0
@@ -82,12 +84,46 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
     }
 
     private func flush() {
-        guard pageReady, !queue.isEmpty else { return }
-        let list = queue
-        queue = []
-        waiting = 0
-        guard let json = try? JSONSerialization.data(withJSONObject: list), let text = String(data: json, encoding: .utf8) else { return }
-        webView.evaluateJavaScript("if (window.__plumbNative) { window.__plumbNative.add(" + text + "); } true;", completionHandler: nil)
+        guard pageReady else { return }
+        if !queue.isEmpty {
+            let list = queue
+            queue = []
+            waiting = 0
+            if let json = try? JSONSerialization.data(withJSONObject: list), let text = String(data: json, encoding: .utf8) {
+                webView.evaluateJavaScript("if (window.__plumbNative) { window.__plumbNative.add(" + text + "); } true;", completionHandler: nil)
+            }
+        }
+        let lines = scripts
+        scripts = []
+        for line in lines { webView.evaluateJavaScript(line, completionHandler: nil) }
+    }
+
+    /// Run a line of script in the page as soon as it is ready.
+    private func run(_ line: String) {
+        scripts.append(line)
+        flush()
+    }
+
+    /// Open the editor on its photo dump, where a batch can be picked from the library.
+    func openDump() {
+        open()
+        run("(function () { var b = document.getElementById('bDump'); if (b) { b.click(); } })(); true;")
+    }
+
+    /// Demo scene only: hand a batch of pictures straight to the photo dump.
+    func demoDump(_ images: [Data]) {
+        var paths: [String] = []
+        for data in images {
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("plumb-" + UUID().uuidString + ".jpg")
+            if (try? data.write(to: file, options: .atomic)) == nil { continue }
+            counter += 1
+            let path = "native/photo/\(counter).jpg"
+            photos[path] = file
+            paths.append(path)
+        }
+        guard let json = try? JSONSerialization.data(withJSONObject: paths), let text = String(data: json, encoding: .utf8) else { return }
+        open()
+        run("window.__plumbNative.dump(" + text + "); true;")
     }
 
     // MARK: the page's files
@@ -165,7 +201,13 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
                 return
             }
             let note: (String) -> Void = { [weak self] text in
-                if self?.demo == true { self?.demoNote = text }
+                guard let self = self, self.demo else { return }
+                if text.hasPrefix("saved") {
+                    self.demoSaves += 1
+                    self.demoNote = "saved \(self.demoSaves) to Photos, last " + text.dropFirst(17)
+                } else {
+                    self.demoNote = text
+                }
             }
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { auth in
                 guard auth == .authorized || auth == .limited else {

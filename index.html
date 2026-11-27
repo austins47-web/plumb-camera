@@ -279,6 +279,16 @@ button { cursor: pointer; touch-action: manipulation; }
 .lookrow .opt { flex: none; background: rgba(18, 18, 18, 0.78); color: #fff; border-color: rgba(255, 255, 255, 0.4); }
 .lookrow .opt[aria-pressed="true"] { background: #fff; color: #111; border-color: #fff; }
 #shCam .sheet-box { display: flex; flex-direction: column; gap: 8px; }
+
+/* photo dump */
+.dumpgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0; }
+.dumpcell { position: relative; padding: 0; border: 3px solid transparent; border-radius: 6px; overflow: hidden; background: var(--card); cursor: pointer; min-height: 44px; }
+.dumpcell img { display: block; width: 100%; height: auto; }
+.dumpcell .n { position: absolute; left: 3px; top: 3px; min-width: 20px; padding: 1px 5px; border-radius: 10px; background: rgba(18, 18, 18, 0.8); color: #fff; font: 700 12px/16px var(--f-label); text-align: center; }
+.dumpcell[aria-pressed="true"] { border-color: var(--accent); }
+.dumpgo { margin-top: 14px; }
+.prog { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin: 8px 0 12px; }
+.prog i { display: block; height: 100%; width: 0; background: var(--accent); }
 </style>
 </head>
 <body>
@@ -418,12 +428,48 @@ button { cursor: pointer; touch-action: manipulation; }
 <div id="shRoll" class="sheet" role="dialog" aria-modal="true" aria-labelledby="hRoll" hidden>
   <div class="sheet-box">
     <div class="sheet-head"><h2 id="hRoll">Roll</h2><button class="btn" type="button" data-close>Close</button></div>
+    <div class="optrow">
+      <button id="bDump" class="btn accent" type="button">Photo dump</button>
+    </div>
+    <p class="fine">Pick a batch from your library and get a set that is ready to post.</p>
     <div id="rollTools" class="optrow" hidden>
       <button id="bSheet" class="btn" type="button">Contact sheet</button>
       <button id="bAll" class="btn" type="button" hidden>Save all</button>
     </div>
     <div id="rollGrid" class="rollgrid"></div>
     <p id="rollEmpty" class="fine">Photos you shoot or open land here. They stay until you close this page, so save the ones you want.</p>
+  </div>
+</div>
+
+<div id="shDump" class="sheet" role="dialog" aria-modal="true" aria-labelledby="hDump" hidden>
+  <div class="sheet-box">
+    <div class="sheet-head"><h2 id="hDump">Photo dump</h2><button class="btn" type="button" data-close>Close</button></div>
+    <p id="dumpNote" class="meta" aria-live="polite"></p>
+    <div id="dumpProg" class="prog" hidden><i id="dumpProgI"></i></div>
+    <button id="bDumpPick" class="btn accent" type="button">Pick photos</button>
+    <div id="dumpBody" hidden>
+      <div id="dumpStrip" class="dumpgrid" role="list" aria-label="The set, in order"></div>
+      <div class="optrow" id="dumpTools">
+        <button id="bDumpL" class="btn" type="button">Earlier</button>
+        <button id="bDumpR" class="btn" type="button">Later</button>
+        <button id="bDumpSwap" class="btn" type="button">Swap</button>
+        <button id="bDumpDrop" class="btn" type="button">Remove</button>
+        <button id="bDumpEdit" class="btn" type="button">Edit</button>
+      </div>
+      <p id="dumpWhy" class="fine" aria-live="polite"></p>
+      <span class="lab" id="dnLab">How many</span>
+      <div class="optrow" id="dumpCount" role="group" aria-labelledby="dnLab"></div>
+      <span class="lab" id="drLab">Shape</span>
+      <div class="optrow" id="dumpRatio" role="group" aria-labelledby="drLab"></div>
+      <span class="lab" id="dlLab">Look for the whole set</span>
+      <div class="optrow" id="dumpLook" role="group" aria-labelledby="dlLab"></div>
+      <div class="optrow dumpgo">
+        <button id="bDumpSave" class="btn accent" type="button">Save the set</button>
+        <button id="bDumpMix" class="btn" type="button">Try another mix</button>
+        <button id="bDumpNew" class="btn" type="button">Other photos</button>
+      </div>
+      <p class="fine">Every photo is cropped to the same shape, since a carousel shows them all at the shape of the first, and given Auto light plus the look you choose so the set sits together. The files are numbered and saved in order: select them in that order when you post.</p>
+    </div>
   </div>
 </div>
 
@@ -465,6 +511,7 @@ button { cursor: pointer; touch-action: manipulation; }
       <div><dt>Auto</dt><dd>One press reads the frame and sets the Light sliders: exposure, shadows, highlights, contrast, colour cast and saturation. Where the coach has a face or subject, Auto exposes for it. Press it again to undo.</dd></div>
       <div><dt>Look, Light, Effects</dt><dd>Eight film looks as starting points, then exposure, colour, grain, halation, vignette and light leaks on top. Blur behind and Subject pop separate the subject from the background; the edge is soft, not cut out. Sharpen and Denoise help frames from the live camera, which are softer and grainier than stills. Save your settings as a look of your own. The arrows on the photo undo and redo; hold "Before" to compare.</dd></div>
       <div><dt>Finish</dt><dd>A border and a camera-back date stamp. The stamp uses the date the photo was taken when the file carries one.</dd></div>
+      <div><dt>Photo dump</dt><dd>In Library, select several photos at once, or open Roll and press Photo dump. Plumb folds repeats into their best take, leaves out the blurred and the blown out, picks a varied set, crops every photo to one shape, gives each Auto light and the same look, and saves them numbered in order. It goes by what it can measure: sharpness, exposure, faces, colour and how alike two photos are. It cannot tell which photo is funny or matters to you, so Swap, Remove and Edit are there to overrule it.</dd></div>
       <div><dt id="aboutLiveT">Live viewfinder</dt><dd id="aboutLive"></dd></div>
       <div><dt>Limits</dt><dd>A web page cannot shoot RAW or set shutter and ISO. Saved photos are JPEGs: up to 3264 pixels on the long edge, or about 16 megapixels with Full size on.</dd></div>
       <div><dt>Credits</dt><dd>Subject detection uses the open U2-Net model by Qin and others and the BlazeFace face detector from Google's MediaPipe (both Apache 2.0), run with TensorFlow.js (Apache 2.0).</dd></div>
@@ -474,7 +521,7 @@ button { cursor: pointer; touch-action: manipulation; }
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <input id="pickCam" class="vh" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true">
-<input id="pickLib" class="vh" type="file" accept="image/*" tabindex="-1" aria-hidden="true">
+<input id="pickLib" class="vh" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
 
 <script>
 /* Plumb engine: on-device composition analysis. Pure functions, no DOM. */
@@ -1208,6 +1255,179 @@ button { cursor: pointer; touch-action: manipulation; }
     var ux = -Math.cos(b) * Math.sin(g), uy = Math.sin(b);
     var xs = ux * Math.cos(A) - uy * Math.sin(A), ys = ux * Math.sin(A) + uy * Math.cos(A);
     return Math.atan2(-xs, ys) * 180 / Math.PI;
+  };
+
+  /* ---------- photo dump ----------
+     Choosing and ordering a set of photos for one carousel. Each photo is a record:
+       { id, hash:[hi,lo], grid:[48 numbers], lum, colour, sharp, hi, lo, faces:[face heights], sub: subject area or 0, t: time in ms or 0, land: wider than tall }
+     Nothing here knows what a photo means; it goes by what can be measured. */
+  var DP = E.dump = {};
+
+  /* What a small copy of the photo looks like in numbers: a 64-bit difference hash for spotting repeats,
+     a 4 by 4 colour grid for telling scenes apart, and how bright and how colourful it is. */
+  DP.features = function (rgba, w, h) {
+    function cell(x0, y0, x1, y1) {
+      var r = 0, g = 0, b = 0, n = 0;
+      for (var y = y0; y < y1; y++) for (var x = x0, p = (y * w + x0) * 4; x < x1; x++, p += 4) { r += rgba[p]; g += rgba[p + 1]; b += rgba[p + 2]; n++; }
+      n = n || 1; return [r / n, g / n, b / n];
+    }
+    var gy = [], x, y, c;
+    for (y = 0; y < 8; y++) for (x = 0; x < 9; x++) {
+      c = cell(Math.floor(x * w / 9), Math.floor(y * h / 8), Math.max(Math.floor(x * w / 9) + 1, Math.floor((x + 1) * w / 9)), Math.max(Math.floor(y * h / 8) + 1, Math.floor((y + 1) * h / 8)));
+      gy.push(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]);
+    }
+    var hi = 0, lo = 0, bit = 0;
+    for (y = 0; y < 8; y++) for (x = 0; x < 8; x++, bit++) {
+      if (gy[y * 9 + x] > gy[y * 9 + x + 1]) { if (bit < 32) hi = (hi | (1 << bit)) >>> 0; else lo = (lo | (1 << (bit - 32))) >>> 0; }
+    }
+    var grid = [], lum = 0, rg = 0, yb = 0, rg2 = 0, yb2 = 0;
+    for (y = 0; y < 4; y++) for (x = 0; x < 4; x++) {
+      c = cell(Math.floor(x * w / 4), Math.floor(y * h / 4), Math.floor((x + 1) * w / 4), Math.floor((y + 1) * h / 4));
+      grid.push(c[0] / 255, c[1] / 255, c[2] / 255);
+      lum += (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 / 16;
+      var a = c[0] - c[1], b2 = 0.5 * (c[0] + c[1]) - c[2];
+      rg += a; yb += b2; rg2 += a * a; yb2 += b2 * b2;
+    }
+    rg /= 16; yb /= 16;
+    var spread = Math.sqrt(Math.max(0, rg2 / 16 - rg * rg) + Math.max(0, yb2 / 16 - yb * yb)), mean = Math.sqrt(rg * rg + yb * yb);
+    return { hash: [hi, lo], grid: grid, lum: lum, colour: Math.min(1, (spread + 0.3 * mean) / 80) };
+  };
+
+  /* How crisp the crispest edges are: the strength that only the top half percent of pixels reach.
+     A soft or shaken photo has no strong edges anywhere, while a plain sky with one clean horizon still does. */
+  DP.edge = function (rgba, w, h) {
+    var n = w * h, Y = new Float32Array(n), i, p, hist = new Uint32Array(256), c = 0;
+    for (i = 0, p = 0; i < n; i++, p += 4) Y[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+    for (var y = 1; y < h - 1; y++) for (var x = 1, q = y * w + 1; x < w - 1; x++, q++) {
+      var v = Math.abs(4 * Y[q] - Y[q - 1] - Y[q + 1] - Y[q - w] - Y[q + w]) / 4;
+      hist[v > 255 ? 255 : v | 0]++; c++;
+    }
+    var need = c * 0.005, acc = 0;
+    for (i = 255; i > 0; i--) { acc += hist[i]; if (acc >= need) break; }
+    return i;
+  };
+
+  function bits(v) { v = v - ((v >>> 1) & 0x55555555); v = (v & 0x33333333) + ((v >>> 2) & 0x33333333); return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24; }
+  DP.hamming = function (a, b) { return bits((a[0] ^ b[0]) >>> 0) + bits((a[1] ^ b[1]) >>> 0); };
+  DP.gridGap = function (a, b) { var s = 0; for (var i = 0; i < 48; i++) { var d = a[i] - b[i]; s += d * d; } return Math.sqrt(s / 48); };
+
+  /* people, close, a detail, a wide scene or a night shot: enough to keep a set from being all one thing */
+  DP.kind = function (r) {
+    var f = r.faces || [], big = 0;
+    f.forEach(function (v) { if (v > big) big = v; });
+    if (f.length >= 3) return 'group';
+    if (f.length) return big >= 0.16 ? 'portrait' : 'person';
+    if (r.lum < 0.2) return 'night';
+    if (r.sub >= 0.1) return 'detail';
+    return 'scene';
+  };
+
+  /* the same moment taken twice: nearly the same picture, or a similar one taken within a few seconds */
+  DP.repeat = function (a, b) {
+    var h = DP.hamming(a.hash, b.hash), g = DP.gridGap(a.grid, b.grid);
+    if (h <= 6 && g < 0.1) return true;
+    var close = a.t && b.t && Math.abs(a.t - b.t) <= 4000;
+    return !!close && h <= 16 && g < 0.14;
+  };
+
+  /* how alike two photos feel, 0 to 1, for spreading a set out */
+  DP.alike = function (a, b) {
+    var h = 1 - Math.min(1, DP.hamming(a.hash, b.hash) / 28), g = 1 - Math.min(1, DP.gridGap(a.grid, b.grid) / 0.3);
+    var k = DP.kind(a) === DP.kind(b) ? 1 : 0, near = (a.t && b.t) ? Math.max(0, 1 - Math.abs(a.t - b.t) / 120000) : 0;
+    return 0.3 * h + 0.35 * g + 0.25 * k + 0.1 * near;
+  };
+
+  function median(v) { var s = v.slice().sort(function (a, b) { return a - b; }); return s.length ? s[Math.floor(s.length / 2)] : 0; }
+  function rng(seed) { var s = (seed >>> 0) || 1; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+
+  /* Score every photo against the rest of the batch. Sharpness is judged against the batch's own middle,
+     since what counts as sharp depends on the camera and the light. */
+  DP.grade = function (recs) {
+    var med = median(recs.map(function (r) { return r.sharp; })) || 1;
+    return recs.map(function (r) {
+      var rel = r.sharp / med, sharp = Math.max(0, Math.min(1, rel / 1.3));
+      var expo = 1 - Math.min(1, Math.max(0, r.hi - 0.05) * 2 + Math.max(0, r.lo - 0.35) * 1.3 + (r.lum < 0.06 ? 0.5 : 0) + (r.lum > 0.92 ? 0.5 : 0));
+      var k = DP.kind(r), people = (k === 'portrait' || k === 'person' || k === 'group') ? 1 : 0, subj = people ? 1 : (r.sub >= 0.03 ? 0.6 : 0.25);
+      var q = 0.45 * sharp + 0.25 * expo + 0.2 * subj + 0.1 * r.colour;
+      /* soft only counts against a batch that is itself reasonably crisp */
+      var soft = med >= 10 && rel < 0.22, blown = expo < 0.2;
+      return { id: r.id, kind: k, q: q, dud: soft || blown, why: soft ? 'blurry' : (blown ? 'badly exposed' : ''), hero: q + 0.18 * people + 0.08 * r.colour };
+    });
+  };
+
+  /* Pick n photos and put them in order.
+     Repeats are folded into their best take, duds are left out unless there is nothing else, and each
+     further pick has to add something the set does not have yet. Returns
+       { order: [ids], spare: [ids best first], groups: {id: [ids of its repeats]}, left: {id: reason}, grades: {id: grade} } */
+  DP.curate = function (recs, n, seed) {
+    var by = {}, g = {}, rand = rng(seed || 1), i, j;
+    recs.forEach(function (r) { by[r.id] = r; });
+    DP.grade(recs).forEach(function (x) { g[x.id] = x; });
+
+    /* fold repeats together, keeping the best of each */
+    var root = {};
+    recs.forEach(function (r) { root[r.id] = r.id; });
+    function find(id) { while (root[id] !== id) { root[id] = root[root[id]]; id = root[id]; } return id; }
+    for (i = 0; i < recs.length; i++) for (j = i + 1; j < recs.length; j++) if (DP.repeat(recs[i], recs[j])) root[find(recs[i].id)] = find(recs[j].id);
+    var sets = {};
+    recs.forEach(function (r) { var k = find(r.id); (sets[k] = sets[k] || []).push(r.id); });
+    var groups = {}, left = {}, pool = [];
+    Object.keys(sets).forEach(function (k) {
+      var ids = sets[k].slice().sort(function (a, b) { return g[b].q - g[a].q; }), best = ids[0];
+      groups[best] = ids.slice(1);
+      ids.slice(1).forEach(function (id) { left[id] = 'repeat'; });
+      pool.push(best);
+    });
+    var good = pool.filter(function (id) { return !g[id].dud; }), duds = pool.filter(function (id) { return g[id].dud; });
+    duds.forEach(function (id) { left[id] = g[id].why; });
+    n = Math.max(1, Math.min(n, pool.length));
+    var cand = good.slice();
+    if (cand.length < n) duds.sort(function (a, b) { return g[b].q - g[a].q; }).slice(0, n - cand.length).forEach(function (id) { cand.push(id); delete left[id]; });
+
+    /* the opener is the strongest photo, people first; a little chance keeps a second try from being identical */
+    var jit = {};
+    cand.forEach(function (id) { jit[id] = (rand() - 0.5) * (seed > 1 ? 0.12 : 0); });
+    var chosen = [], rest = cand.slice();
+    rest.sort(function (a, b) { return (g[b].hero + jit[b]) - (g[a].hero + jit[a]); });
+    chosen.push(rest.shift());
+    var count = {};
+    count[g[chosen[0]].kind] = 1;
+    while (chosen.length < n && rest.length) {
+      var bestId = null, bestV = -1e9;
+      rest.forEach(function (id) {
+        var most = 0;
+        chosen.forEach(function (c) { var a = DP.alike(by[id], by[c]); if (a > most) most = a; });
+        var v = g[id].q + jit[id] - 0.55 * most - 0.5 * (count[g[id].kind] || 0) / n;
+        if (v > bestV) { bestV = v; bestId = id; }
+      });
+      chosen.push(bestId); rest.splice(rest.indexOf(bestId), 1);
+      count[g[bestId].kind] = (count[g[bestId].kind] || 0) + 1;
+    }
+    rest.forEach(function (id) { if (!left[id]) left[id] = 'not needed'; });
+
+    return { order: DP.sequence(chosen, by, g), spare: rest.sort(function (a, b) { return g[b].q - g[a].q; }), groups: groups, left: left, grades: g };
+  };
+
+  /* Opener first, a wide or quiet shot to close on, and in between each photo as unlike its neighbour as it can be. */
+  DP.sequence = function (ids, by, g) {
+    if (ids.length <= 2) return ids.slice();
+    var first = ids[0], rest = ids.slice(1), close = null, cv = -1e9;
+    rest.forEach(function (id) {
+      var k = g[id].kind, v = g[id].q + (k === 'scene' ? 0.3 : k === 'night' ? 0.2 : k === 'detail' ? 0.05 : 0) - 0.3 * DP.alike(by[id], by[first]);
+      if (v > cv) { cv = v; close = id; }
+    });
+    rest.splice(rest.indexOf(close), 1);
+    var out = [first], prev = first;
+    while (rest.length) {
+      var best = null, bv = -1e9;
+      rest.forEach(function (id) {
+        var v = -DP.alike(by[id], by[prev]) + 0.25 * g[id].q - (rest.length === 1 ? 0.5 * DP.alike(by[id], by[close]) : 0);
+        if (v > bv) { bv = v; best = id; }
+      });
+      out.push(best); rest.splice(rest.indexOf(best), 1); prev = best;
+    }
+    out.push(close);
+    return out;
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = E;
@@ -2315,6 +2535,14 @@ button { cursor: pointer; touch-action: manipulation; }
     return nativeLine;
   }
 
+  /* a batch the app has gathered, handed straight to the photo dump */
+  function nativeDump(urls) {
+    return Promise.all((urls || []).map(function (u, i) {
+      return fetch(u).then(function (r) { if (!r.ok) throw new Error('fetch'); return r.blob(); })
+        .then(function (b) { return new File([b], 'photo-' + pad2(i + 1) + '.jpg', { type: 'image/jpeg', lastModified: Date.now() + i * 60000 }); });
+    })).then(function (files) { return dumpStart(files); }).catch(function () { toast('Those photos did not come across. Try again.'); });
+  }
+
   /* ---------- loading ---------- */
   async function loadBlob(blob, meta) {
     meta = meta || {};
@@ -2581,7 +2809,7 @@ button { cursor: pointer; touch-action: manipulation; }
   }
   function closeSheets() {
     var open = false;
-    ['shRoll', 'shExp', 'shAbout', 'shCam'].forEach(function (id) { if (!$(id).hidden) open = true; $(id).hidden = true; });
+    ['shRoll', 'shExp', 'shAbout', 'shCam', 'shDump'].forEach(function (id) { if (!$(id).hidden) open = true; $(id).hidden = true; });
     if (open && lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) { /* ignore */ } }
   }
 
@@ -3341,6 +3569,227 @@ button { cursor: pointer; touch-action: manipulation; }
     finally { busy(false); }
   }
 
+  /* ---------- photo dump ----------
+     A batch from the library goes in; a set for one carousel comes out: repeats folded into their best
+     take, duds left out, a mix of kinds, every photo cropped to one shape and evened out with Auto and a
+     shared look, in an order that opens strong. All of it is worked out on this device. */
+  var DUMP = { recs: [], by: {}, order: [], spare: [], left: {}, groups: {}, grades: {}, n: 10, ratio: '4:5', look: 'natural', seed: 1, sel: -1, busy: false, token: 0, total: 0, done: 0, failed: 0 };
+  var DUMP_MAX = 120, DUMP_EDGE = 768, DUMP_COUNTS = [5, 8, 10, 12, 15, 20], DUMP_RATIOS = ['4:5', '3:4', '1:1'];
+  var DUMP_KIND = { portrait: 'a portrait', person: 'a person', group: 'a group', detail: 'a detail', scene: 'a scene', night: 'a night shot' };
+
+  /* look at one photo: where its subject is, and the numbers the choice is made from */
+  async function dumpLook(file, id) {
+    var dec = await decodeImage(file), work = null;
+    try {
+      var img = dec.img, nw = img.naturalWidth, nh = img.naturalHeight;
+      if (!nw || !nh) throw new Error('empty');
+      var k = Math.min(1, DUMP_EDGE / Math.max(nw, nh));
+      work = D.makeCanvas(nw * k, nh * k);
+      var wx = work.getContext('2d', { willReadFrequently: true });
+      wx.imageSmoothingQuality = 'high'; wx.drawImage(img, 0, 0, work.width, work.height);
+      var exif = null;
+      try { exif = D.exif(await readBuf(file.slice(0, 262144))); } catch (e) { exif = null; }
+      var date = (exif && exif.date) || (file.lastModified ? new Date(file.lastModified) : null);
+      var p = makePhoto(work, { blob: file, exif: exif, date: date || new Date() });
+      /* crops are kept in the coordinates the editor would use for this photo, so a photo can go there and come back */
+      var ms = Math.min(1, MAX_EDGE / Math.max(nw, nh));
+      p.W = Math.max(1, Math.round(nw * ms)); p.H = Math.max(1, Math.round(nh * ms)); p.q = work.width / p.W;
+      await locate(p);
+      var side = Math.min(1024, nw, nh), fx = p.subject ? p.subject.x : 0.5, fy = p.subject ? p.subject.y : 0.5;
+      var ox = Math.max(0, Math.min(nw - side, Math.round(fx * nw - side / 2))), oy = Math.max(0, Math.min(nh - side, Math.round(fy * nh - side / 2)));
+      var full = D.makeCanvas(side, side), fc = full.getContext('2d', { willReadFrequently: true });
+      fc.drawImage(img, ox, oy, side, side, 0, 0, side, side);
+      var sharp = E.dump.edge(fc.getImageData(0, 0, side, side).data, side, side);
+      freeCanvas(full);
+      var ks = Math.min(1, 320 / Math.max(work.width, work.height)), small = D.makeCanvas(work.width * ks, work.height * ks), sx = small.getContext('2d', { willReadFrequently: true });
+      sx.imageSmoothingQuality = 'high'; sx.drawImage(work, 0, 0, small.width, small.height);
+      var kt = Math.min(1, 96 / Math.max(small.width, small.height)), tw = Math.max(9, Math.round(small.width * kt)), th = Math.max(8, Math.round(small.height * kt));
+      var tiny = D.makeCanvas(tw, th), tx = tiny.getContext('2d', { willReadFrequently: true });
+      tx.drawImage(small, 0, 0, tw, th);
+      var f = E.dump.features(tx.getImageData(0, 0, tw, th).data, tw, th), ex = p.an.exposure || { hi: 0, lo: 0 };
+      freeCanvas(tiny);
+      /* keep only what choosing and developing need, so a batch of a hundred stays light */
+      p.an = { tilt: p.an.tilt, exposure: ex }; p.map = null; p.master = null; p.prev = small; p.q = small.width / p.W;
+      var faces = (p.faces || []).filter(function (v) { return v.s >= 0.5; }).map(function (v) { return v.y1 - v.y0; }), sb = p.subject;
+      return { id: id, file: file, p: p, hash: f.hash, grid: f.grid, lum: f.lum, colour: f.colour, sharp: sharp, hi: ex.hi || 0, lo: ex.lo || 0,
+        faces: faces, sub: sb && sb.bw && sb.bh ? sb.bw * sb.bh : 0, t: date ? +date : 0, land: nw > nh, key: '', thumb: null, state: null, rid: 0, eW: 0, eH: 0 };
+    } finally { dec.done(); if (work) freeCanvas(work); }
+  }
+
+  async function dumpStart(files) {
+    var list = files.filter(function (f) { return !f.type || f.type.indexOf('image/') === 0; }), over = list.length > DUMP_MAX;
+    list = list.slice(0, DUMP_MAX);
+    if (list.length < 2) { if (list[0]) loadBlob(list[0]); return; }
+    var tok = ++DUMP.token;
+    DUMP.recs.forEach(function (r) { if (r.p && r.p.prev) freeCanvas(r.p.prev); });
+    DUMP.recs = []; DUMP.by = {}; DUMP.order = []; DUMP.spare = []; DUMP.left = {}; DUMP.groups = {}; DUMP.sel = -1; DUMP.seed = 1;
+    DUMP.busy = true; DUMP.total = list.length; DUMP.done = 0; DUMP.failed = 0;
+    closeSheets(); openSheet('shDump'); dumpSync();
+    if (over) toast('Only the first ' + DUMP_MAX + ' photos are looked at.', 5200);
+    for (var i = 0; i < list.length; i++) {
+      if (tok !== DUMP.token) return;   /* another batch was picked */
+      try { var r = await dumpLook(list[i], i + 1); if (tok !== DUMP.token) return; DUMP.recs.push(r); DUMP.by[r.id] = r; } catch (e) { DUMP.failed++; }
+      DUMP.done = i + 1; dumpSync();
+      await nextFrame();
+    }
+    DUMP.busy = false;
+    if (DUMP.recs.length) dumpPick(); else dumpSync();
+  }
+
+  function dumpPick() {
+    var r = E.dump.curate(DUMP.recs, Math.min(DUMP.n, DUMP.recs.length), DUMP.seed);
+    var duds = Object.keys(r.left).filter(function (id) { return r.left[id] !== 'repeat' && r.left[id] !== 'not needed'; }).map(function (id) { return DUMP.by[id].id; });
+    DUMP.order = r.order; DUMP.spare = r.spare.concat(duds); DUMP.left = r.left; DUMP.groups = r.groups; DUMP.grades = r.grades; DUMP.sel = -1;
+    dumpSync();
+  }
+
+  /* crop to the set's shape and even out the light; done again whenever the shape or the look changes */
+  function dumpDress(r) {
+    var key = DUMP.ratio + '|' + DUMP.look; if (r.key === key) return;
+    var p = r.p;
+    p.ratio = DUMP.ratio; p.flip = false;
+    applyCoach(p, { keepNote: true });
+    var a = aspectOf(p), w = a >= 1 ? 240 : Math.max(60, Math.round(240 * a)), h = Math.max(60, Math.round(w / a));
+    var c = D.makeCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true });
+    D.drawCrop(x, p.prev, p.q, p.crop, c.width, c.height);
+    var base = D.defaults(DUMP.look), res = D.autoTone(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { sub: autoSubject(p) });
+    freeCanvas(c);
+    p.autoPrev = {};
+    D.LIGHT_KEYS.forEach(function (k2) { p.autoPrev[k2] = base[k2]; base[k2] = res.dev[k2]; });
+    p.dev = base; p.auto = true;
+    r.key = key; r.thumb = null; r.state = null;   /* a change to the whole set replaces an edit made to one photo */
+  }
+  function dumpThumb(r) {
+    if (r.thumb) return r.thumb;
+    var p = r.p, a = aspectOf(p), tw = 168, th = Math.round(tw / a);
+    try { var c = D.develop(p.prev, p.q, p.crop, tw, th, p.dev, p.seed, false, null); r.thumb = c.toDataURL('image/jpeg', 0.74); freeCanvas(c); } catch (e) { r.thumb = ''; }
+    return r.thumb;
+  }
+  /* how a photo of the set is to be developed: as the set dressed it, or as it was last left in the editor */
+  function dumpState(r) { dumpDress(r); return r.state || snapshot(r.p); }
+
+  function dumpSync() {
+    var has = DUMP.recs.length > 0, ready = has && !DUMP.busy, n = DUMP.order.length, i;
+    $('dumpProg').hidden = !DUMP.busy;
+    $('dumpProgI').style.width = (DUMP.total ? Math.round(100 * DUMP.done / DUMP.total) : 0) + '%';
+    $('dumpBody').hidden = !ready; $('bDumpPick').hidden = DUMP.busy || has;
+    var note;
+    if (DUMP.busy) note = 'Looking at photo ' + Math.min(DUMP.total, DUMP.done + 1) + ' of ' + DUMP.total + '. Nothing leaves this device.';
+    else if (!has) note = DUMP.failed ? 'None of those opened as photos. Try JPEG, PNG or HEIC.' : 'Pick a batch of photos from your library, up to ' + DUMP_MAX + '. Plumb folds repeats into their best take, leaves out the duds, chooses a varied set, crops every photo to one shape, evens out the light and puts them in order.';
+    else {
+      var rep = 0, bad = 0;
+      for (var id in DUMP.left) { if (DUMP.left[id] === 'repeat') rep++; else if (DUMP.left[id] !== 'not needed') bad++; }
+      note = n + ' of ' + DUMP.recs.length + ' photos chosen.' + (rep ? ' ' + rep + (rep === 1 ? ' repeat' : ' repeats') + ' folded in.' : '') + (bad ? ' ' + bad + ' left out as blurry or badly exposed.' : '') + (DUMP.failed ? ' ' + DUMP.failed + ' did not open.' : '');
+    }
+    $('dumpNote').textContent = note;
+    if (!ready) return;
+    var strip = $('dumpStrip'); strip.textContent = '';
+    DUMP.order.forEach(function (id, ix) {
+      var r = DUMP.by[id]; dumpDress(r);
+      var b = el('button', 'dumpcell'), im = el('img'), g = DUMP.grades[id];
+      b.type = 'button'; b.setAttribute('role', 'listitem'); b.setAttribute('aria-pressed', ix === DUMP.sel ? 'true' : 'false');
+      b.setAttribute('aria-label', 'Photo ' + (ix + 1) + ' of ' + n + (g ? ', ' + DUMP_KIND[g.kind] : ''));
+      im.alt = ''; im.src = dumpThumb(r);
+      b.appendChild(im); b.appendChild(el('span', 'n', String(ix + 1)));
+      b.addEventListener('click', function () { DUMP.sel = DUMP.sel === ix ? -1 : ix; dumpSync(); });
+      strip.appendChild(b);
+    });
+    var s = DUMP.sel, cur = s >= 0 ? DUMP.order[s] : null, takes = cur != null && DUMP.groups[cur] ? DUMP.groups[cur].length : 0;
+    $('bDumpL').disabled = s <= 0; $('bDumpR').disabled = s < 0 || s >= n - 1;
+    $('bDumpSwap').disabled = s < 0 || (!takes && !DUMP.spare.length);
+    $('bDumpDrop').disabled = s < 0 || n <= 2; $('bDumpEdit').disabled = s < 0;
+    if (s < 0) $('dumpWhy').textContent = 'Tap a photo to move it, swap it for another, remove it or edit it by itself.';
+    else {
+      var gk = DUMP.grades[cur];
+      $('dumpWhy').textContent = 'Photo ' + (s + 1) + (gk ? ', ' + DUMP_KIND[gk.kind] : '') + '. ' + (takes ? 'Swap brings in another take of the same moment (' + takes + ' more).' : DUMP.spare.length ? 'Swap brings in the next best of the ' + DUMP.spare.length + ' not used.' : 'Every other photo is already in the set.');
+    }
+    $('bDumpSave').textContent = S.native ? 'Save all ' + n + ' to Photos' : 'Save the set of ' + n;
+    var marks = [['dumpCount', DUMP_COUNTS, DUMP.n], ['dumpRatio', DUMP_RATIOS, DUMP.ratio], ['dumpLook', D.LOOKS.map(function (l) { return l.id; }), DUMP.look]];
+    marks.forEach(function (m) { var kids = $(m[0]).children; for (i = 0; i < kids.length; i++) kids[i].setAttribute('aria-pressed', m[1][i] === m[2] ? 'true' : 'false'); });
+  }
+
+  function dumpMove(d) {
+    var i = DUMP.sel, j = i + d; if (i < 0 || j < 0 || j >= DUMP.order.length) return;
+    var t = DUMP.order[i]; DUMP.order[i] = DUMP.order[j]; DUMP.order[j] = t; DUMP.sel = j; dumpSync();
+  }
+  /* another take of the same moment first, then the best photo that was not used */
+  function dumpSwap() {
+    var i = DUMP.sel; if (i < 0) return;
+    var out = DUMP.order[i], takes = DUMP.groups[out] || [];
+    if (takes.length) {
+      var inn = takes[0]; DUMP.groups[inn] = takes.slice(1).concat([out]); delete DUMP.groups[out];
+      DUMP.order[i] = inn; DUMP.left[out] = 'repeat'; delete DUMP.left[inn];
+      if (!DUMP.grades[inn]) DUMP.grades[inn] = DUMP.grades[out];
+    } else if (DUMP.spare.length) {
+      var next = DUMP.spare.shift(); DUMP.order[i] = next; DUMP.spare.push(out);
+      delete DUMP.left[next]; DUMP.left[out] = 'not needed';
+    } else return;
+    dumpSync();
+  }
+  function dumpDrop() {
+    var i = DUMP.sel; if (i < 0 || DUMP.order.length <= 2) return;
+    var out = DUMP.order.splice(i, 1)[0]; DUMP.spare.push(out); DUMP.left[out] = 'not needed'; DUMP.sel = -1; dumpSync();
+  }
+  /* open one photo of the set in the editor, dressed as the set has it */
+  async function dumpEdit() {
+    var i = DUMP.sel; if (i < 0) return;
+    var r = DUMP.by[DUMP.order[i]]; dumpDress(r); closeSheets();
+    var e = r.rid ? rollFind(r.rid) : null, p2;
+    if (e && e.blob) p2 = await loadBlob(e.blob, { entry: e });
+    else {
+      p2 = await loadBlob(r.file); if (!p2) return;
+      p2.ratio = DUMP.ratio; p2.flip = false; applyCoach(p2);
+      p2.dev = Object.assign({}, r.p.dev); p2.auto = true; p2.autoPrev = Object.assign({}, r.p.autoPrev);
+      r.rid = p2.rid;
+    }
+    if (!p2) return;
+    S.cache = null; syncUI(); requestRender();
+    toast('Adjust this one here. To go back to the set, open Roll, then Photo dump.', 6000);
+  }
+  /* back to the set: photos that were adjusted in the editor come back as they were left */
+  function dumpOpen() {
+    rollSync();
+    DUMP.recs.forEach(function (r) {
+      if (!r.rid) return;
+      var e = rollFind(r.rid); if (!e || !e.state) return;
+      dumpDress(r);
+      if (e.state.ratio === DUMP.ratio && !e.state.flip) { r.state = e.state; r.thumb = e.thumb || r.thumb; r.eW = e.W || 0; r.eH = e.H || 0; }
+      else { r.p.dev = Object.assign(D.defaults(DUMP.look), e.state.dev); r.state = null; r.thumb = null; }   /* its shape was changed there: keep the light, not the crop */
+    });
+    closeSheets(); openSheet('shDump'); dumpSync();
+  }
+  async function dumpSave() {
+    var ids = DUMP.order.slice(), n = ids.length; if (!n) return;
+    closeSheets(); busy(true, 'Developing ' + n + ' photos');
+    try {
+      var files = [], now = new Date(), w0 = 0, h0 = 0, edge = DUMP.ratio === '1:1' ? 1440 : DUMP.ratio === '3:4' ? 1920 : 1800;
+      for (var i = 0; i < n; i++) {
+        busy(true, 'Developing ' + (i + 1) + ' of ' + n);
+        var r = DUMP.by[ids[i]], st = dumpState(r), own = st === r.state;
+        var fin = await developEntry({ blob: r.file, state: st, W: own && r.eW ? r.eW : r.p.W, H: own && r.eH ? r.eH : r.p.H }, edge), bl = await canvasBlob(fin, 'image/jpeg', 0.92);
+        if (!i) { w0 = fin.width; h0 = fin.height; }
+        freeCanvas(fin);
+        files.push(new File([bl], 'dump-' + stamp(now) + '-' + pad2(i + 1) + '.jpg', { type: 'image/jpeg' }));
+        await nextFrame();
+      }
+      showExp(files[0], files[0].name, w0, h0, 'Photo dump · ' + n + ' photos · ' + w0 + ' × ' + h0 + ' px', files);
+      if ($('bShare').hidden && $('bDevice').hidden) toast('This browser cannot save several photos at once. Open it on your phone, or save them one at a time with Edit.', 6000);
+    } catch (e) { toast('The set did not all develop. Try again, or try fewer photos.'); }
+    finally { busy(false); }
+  }
+  function buildDump() {
+    buildOpts($('dumpCount'), DUMP_COUNTS, DUMP.n, function (k) { return String(k); }, function (k) { DUMP.n = k; dumpPick(); });
+    buildOpts($('dumpRatio'), DUMP_RATIOS, DUMP.ratio, function (k) { return k; }, function (k) { DUMP.ratio = k; dumpSync(); });
+    buildOpts($('dumpLook'), D.LOOKS.map(function (l) { return l.id; }), DUMP.look, function (k) { return D.look(k).name; }, function (k) { DUMP.look = k; dumpSync(); });
+    function pick() { toast('Select every photo you might want. The more you give it, the better the set.', 4200); $('pickLib').click(); }
+    $('bDump').addEventListener('click', function () { if (DUMP.recs.length || DUMP.busy) dumpOpen(); else { closeSheets(); openSheet('shDump'); dumpSync(); } });
+    $('bDumpPick').addEventListener('click', pick); $('bDumpNew').addEventListener('click', pick);
+    $('bDumpL').addEventListener('click', function () { dumpMove(-1); }); $('bDumpR').addEventListener('click', function () { dumpMove(1); });
+    $('bDumpSwap').addEventListener('click', dumpSwap); $('bDumpDrop').addEventListener('click', dumpDrop); $('bDumpEdit').addEventListener('click', dumpEdit);
+    $('bDumpMix').addEventListener('click', function () { DUMP.seed++; dumpPick(); toast('A different mix. The rules are the same; the close calls went another way.'); });
+    $('bDumpSave').addEventListener('click', dumpSave);
+  }
+
   function saveToDevice() {
     var dl = S.caps.downloads; if (!dl || !S.exp) return;
     if (S.native) {
@@ -3912,7 +4361,8 @@ button { cursor: pointer; touch-action: manipulation; }
       else $('pickCam').click();
     });
     $('bLib').addEventListener('click', function () { $('pickLib').click(); });
-    function picked() { var f = this.files && this.files[0]; this.value = ''; if (f) loadBlob(f); }
+    /* one photo opens in the editor; several picked together start a photo dump */
+    function picked() { var fs = Array.prototype.slice.call(this.files || []); this.value = ''; if (fs.length > 1) dumpStart(fs); else if (fs[0]) loadBlob(fs[0]); }
     $('pickCam').addEventListener('change', picked); $('pickLib').addEventListener('change', picked);
     $('bRoll').addEventListener('click', openRoll);
     $('bSheet').addEventListener('click', contactSheet);
@@ -3962,11 +4412,11 @@ button { cursor: pointer; touch-action: manipulation; }
     S.native = !!NATIVE;
     if (S.native) {
       S.caps.downloads = { save: function (o) { return nativeSave(o.data, o.filename); } };
-      window.__plumbNative = { add: nativeAdd };
+      window.__plumbNative = { add: nativeAdd, dump: nativeDump };
     }
     S.liveCapable = gum && policy && !(framed && window.claude) && !TEST.still && !S.native;
     if (LIVE_RATIOS.indexOf(S.prefs.ratio) >= 0) L.ratio = S.prefs.ratio;
-    buildCam(); setAbout();
+    buildCam(); buildDump(); setAbout();
     if (S.liveCapable) setView('camera'); else loadExample();
 
     if (window.claude && typeof window.claude.use === 'function') {
@@ -3995,7 +4445,7 @@ button { cursor: pointer; touch-action: manipulation; }
     setTimeout(function () { sfLoad(); fdLoad(); }, 500);   /* fetch the models once the page has painted */
     S.stored = dbLoad();
     if (S.native) nativeSend({ type: 'ready' }).catch(function () { /* the app will hand photos over when it can */ });
-    window.__plumb = { S: S, L: L, E: E, D: D, SF: SF, FD: FD, DB: DB, loadBlob: loadBlob };
+    window.__plumb = { S: S, L: L, E: E, D: D, SF: SF, FD: FD, DB: DB, DUMP: DUMP, loadBlob: loadBlob };
   }
 
   boot();

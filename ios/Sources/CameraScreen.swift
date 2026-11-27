@@ -148,6 +148,7 @@ struct Chip: View {
 struct OptionsSheet: View {
     @ObservedObject var coach: CoachEngine
     @ObservedObject var cam: Camera
+    var onDump: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -176,6 +177,11 @@ struct OptionsSheet: View {
                     }
                 } footer: {
                     Text("Auto zoom closes in once the subject is locked, and backs off if it nears the edge. Auto shutter takes the photo when the subject is lined up and the phone is still.")
+                }
+                Section {
+                    Button("Photo dump") { onDump() }
+                } footer: {
+                    Text("Pick a batch of photos from your library and get a set that is ready to post: repeats and duds out, one shape, even light, in order.")
                 }
             }
             .navigationTitle("Options")
@@ -240,9 +246,25 @@ struct CameraScreen: View {
                     ed.open()
                     showEditor = true
                 }
-                if d.bool(forKey: "demoSave") {
+                if d.bool(forKey: "demoSave"), !d.bool(forKey: "demoDump") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 18) { ed.demoPress("bSave") }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 28) { ed.demoPress("bDevice") }
+                }
+            }
+            if cam.demo > 0, d.bool(forKey: "demoDump") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    ed.demo = true
+                    var shots: [Data] = []
+                    let views: [(Int, CGFloat)] = [(1, 1.0), (1, 1.6), (2, 1.0), (2, 1.5), (1, 2.6), (2, 2.2), (1, 1.0)]
+                    for (scene, zoom) in views {
+                        if let jpeg = DemoScene.render(scene: scene, zoom: zoom).image.jpegData(compressionQuality: 0.9) { shots.append(jpeg) }
+                    }
+                    ed.demoDump(shots)
+                    showEditor = true
+                }
+                if d.bool(forKey: "demoSave") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 45) { ed.demoPress("bDumpSave") }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { ed.demoPress("bDevice") }
                 }
             }
             if cam.demo > 0, d.object(forKey: "demoTapX") != nil {
@@ -281,7 +303,14 @@ struct CameraScreen: View {
             }
         }
         .sheet(isPresented: $showOptions) {
-            OptionsSheet(coach: coach, cam: cam)
+            OptionsSheet(coach: coach, cam: cam, onDump: {
+                // One screen has to finish leaving before the next can arrive.
+                showOptions = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    editor.openDump()
+                    showEditor = true
+                }
+            })
                 .presentationDetents([.medium, .large])
         }
     }
