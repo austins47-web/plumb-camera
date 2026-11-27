@@ -1,1 +1,1 @@
-coach tests: 50 passed, 0 failed
+coach tests: 60 passed, 0 failed
