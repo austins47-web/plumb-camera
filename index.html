@@ -299,7 +299,10 @@ button { cursor: pointer; touch-action: manipulation; }
     </div>
     <div class="camctl">
       <div id="camRatios" class="optrow" role="group" aria-label="Aspect ratio"></div>
-      <div id="zooms" class="optrow" role="group" aria-label="Zoom"></div>
+      <div class="optrow">
+        <div id="zooms" class="optrow" role="group" aria-label="Zoom"></div>
+        <button id="bAz" class="opt" type="button" aria-pressed="true">Auto zoom</button>
+      </div>
       <div class="shootrow">
         <button id="bFlip" class="btn" type="button">Flip</button>
         <button id="bShutter" class="shutter" type="button" aria-label="Take photo" disabled><i></i></button>
@@ -1837,7 +1840,7 @@ button { cursor: pointer; touch-action: manipulation; }
   var app = $('app'), cv = $('cv'), stage = $('stage'), vid = $('vid'), ov = $('ov'), vf = $('vf');
   var S = {
     view: 'editor', tab: 'frame', photo: null, roll: [], uid: 0, framed: false, liveCapable: false,
-    caps: { downloads: null, sample: null }, prefs: { ratio: '4:5', frame: 'none', stamp: false, grid: true, size: 'std' }, looks: [],
+    caps: { downloads: null, sample: null }, prefs: { ratio: '4:5', frame: 'none', stamp: false, grid: true, size: 'std', autoZoom: true }, looks: [],
     compare: false, cache: null, thumbKey: null, exp: null, expFile: null, sw: 0, sh: 0, dpr: 1, chipKey: '', asking: false
   };
   var SYNC = [];
@@ -1849,7 +1852,7 @@ button { cursor: pointer; touch-action: manipulation; }
       if (!p || typeof p !== 'object') return;
       if (RATIO_KEYS.indexOf(p.ratio) >= 0) S.prefs.ratio = p.ratio;
       if (typeof p.frame === 'string' && D.FRAMES.some(function (f) { return f.id === p.frame; })) S.prefs.frame = p.frame;
-      S.prefs.stamp = !!p.stamp; S.prefs.grid = p.grid !== false; S.prefs.size = p.size === 'full' ? 'full' : 'std';
+      S.prefs.stamp = !!p.stamp; S.prefs.grid = p.grid !== false; S.prefs.size = p.size === 'full' ? 'full' : 'std'; S.prefs.autoZoom = p.autoZoom !== false;
     } catch (e) { /* storage is a convenience only */ }
   }
   /* saved looks: your own slider settings under a name, kept in this browser when it allows */
@@ -3073,7 +3076,9 @@ button { cursor: pointer; touch-action: manipulation; }
     sub: null, box: null, subSrc: 'auto', tracker: null, pend: null, pendN: 0, miss: 0, custom: null, pl: null,
     tilt: { deg: 0, known: false, src: null }, tiltMiss: 0, sensor: { deg: 0, t: 0, asked: false }, ex: null, adv: null,
     last: 0, tick: 0, raf: 0, busy: false, ac: null, ax: null, aw: 144, ah: 180, fw: 0, fh: 0, d: 1, key: '',
-    auto: null, motion: null, modelT: 0, noSub: 0, gen: 0, geo: ''
+    auto: null, motion: null, modelT: 0, noSub: 0, gen: 0, geo: '', kind: null, tapBox: null,
+    /* auto zoom: the part of the frame on show, as a window (left, top, width) in shares of the whole frame; t* is where it is heading */
+    az: { w: 1, x0: 0, y0: 0, tw: 1, tx0: 0, ty0: 0, state: 'out', ref: null, since: 0, lostAt: 0, prev: null, badAt: 0, t: 0 }
   };
 
   function liveAspect() {
@@ -3095,15 +3100,88 @@ button { cursor: pointer; touch-action: manipulation; }
     if (geo === L.geo && Math.abs(fw - L.fw) < 3 && Math.abs(fh - L.fh) < 3) return;
     L.geo = geo;
     L.fw = fw; L.fh = fh; vf.style.width = fw + 'px'; vf.style.height = fh + 'px';
-    var vw = vid.videoWidth || 16, vh = vid.videoHeight || 9, sc = Math.max(fw / vw, fh / vh) * (L.native ? 1 : L.zoom);
-    vid.style.width = (vw * sc) + 'px'; vid.style.height = (vh * sc) + 'px';
-    vid.style.left = ((fw - vw * sc) / 2) + 'px'; vid.style.top = ((fh - vh * sc) / 2) + 'px';
+    azReset(); applyView();
     vid.style.transform = L.facing === 'user' ? 'scaleX(-1)' : 'none';
     var d = Math.min(window.devicePixelRatio || 1, 2);
     L.d = d; ov.width = Math.max(1, Math.round(fw * d)); ov.height = Math.max(1, Math.round(fh * d));
     var ah = Math.max(48, Math.round(144 / a));
     if (!L.ac || L.ah !== ah) { L.ah = ah; L.ac = D.makeCanvas(L.aw, ah); L.ax = L.ac.getContext('2d', { willReadFrequently: true }); }
     L.tracker = null; L.auto = null; L.motion = null; L.pl = null; L.gen++; if (L.subSrc === 'tap') { L.subSrc = 'auto'; }
+  }
+
+  /* ---------- auto zoom ----------
+     The models and trackers always look at the whole frame. Auto zoom only changes which part of it
+     is shown and saved: once the subject has held still for a moment the window eases in around it,
+     keeping the subject where it was in the frame, and then stays put like a longer lens. */
+  function toView(p) { var A = L.az; return { x: (p.x - A.x0) / A.w, y: (p.y - A.y0) / A.w }; }
+  function toBase(p) { var A = L.az; return { x: A.x0 + p.x * A.w, y: A.y0 + p.y * A.w }; }
+  function applyView() {
+    var A = L.az, vw = vid.videoWidth || 16, vh = vid.videoHeight || 9, r = vid.videoWidth ? liveRect() : { sx: 0, sy: 0, sw: vw, sh: vh };
+    var sc = L.fw / (r.sw * A.w);                        /* screen pixels per video pixel */
+    vid.style.width = (vw * sc) + 'px'; vid.style.height = (vh * sc) + 'px';
+    vid.style.left = (-(r.sx + A.x0 * r.sw) * sc) + 'px'; vid.style.top = (-(r.sy + A.y0 * r.sh) * sc) + 'px';
+  }
+  function azReset() { var A = L.az; A.w = A.tw = 1; A.x0 = A.y0 = A.tx0 = A.ty0 = 0; A.state = 'out'; A.ref = null; A.prev = null; A.lostAt = 0; A.badAt = 0; }
+  function azOut() { var A = L.az; A.tw = 1; A.tx0 = 0; A.ty0 = 0; A.state = 'out'; A.ref = null; A.badAt = 0; }
+  /* the subject's box in shares of the whole frame */
+  function liveBox() {
+    var s = L.sub;
+    if (L.box && L.subSrc !== 'tap') return { cx: s.x + (L.box.dx || 0), cy: s.y + (L.box.dy || 0), w: L.box.bw, h: L.box.bh };
+    if (L.tapBox && L.subSrc === 'tap') return { cx: s.x + L.tapBox.dx, cy: s.y + L.tapBox.dy, w: L.tapBox.w, h: L.tapBox.h };
+    return { cx: s.x, cy: s.y, w: 0.2, h: 0.2 };
+  }
+  /* The window that frames the subject well: its box about half the frame (a little more for a
+     face), wholly inside with a margin, the subject where it already is. Null when there is too
+     little to gain. Zooming is a crop of the video, so it stops while enough pixels are left. */
+  function azPlan(first) {
+    var A = L.az, s = L.sub, b = liveBox(), r = liveRect(), T = (L.kind === 'face' && L.subSrc === 'model') ? 0.62 : 0.5;
+    var z = Math.min(T / Math.max(b.w, b.h, 0.02), 2.5, r.sw / 600);
+    if (!(z >= (first ? 1.15 : 1.05))) return null;
+    var w = 1 / z, cur = { x: clamp((s.x - A.tx0) / A.tw, 0.15, 0.85), y: clamp((s.y - A.ty0) / A.tw, 0.15, 0.85) };
+    function along(pos, at, lo0, hi0) {
+      var want = pos - at * w, lo = Math.max(0, hi0 - 0.96 * w), hi = Math.min(1 - w, lo0 - 0.04 * w);
+      return lo <= hi ? clamp(want, lo, hi) : clamp(want, 0, 1 - w);
+    }
+    return { w: w, x0: along(s.x, cur.x, b.cx - b.w / 2, b.cx + b.w / 2), y0: along(s.y, cur.y, b.cy - b.h / 2, b.cy + b.h / 2) };
+  }
+  function azUpdate(now) {
+    var A = L.az, s = L.sub, locked = !!s && (L.subSrc === 'model' || L.subSrc === 'tap');
+    if (!S.prefs.autoZoom) { if (A.state === 'in' || A.tw !== 1) azOut(); A.ref = null; A.prev = null; return; }
+    if (!locked) {
+      if (!A.lostAt) A.lostAt = now;
+      if (A.state === 'in' && now - A.lostAt > 900) azOut();
+      A.ref = null; A.prev = null; return;
+    }
+    A.lostAt = 0;
+    var jump = A.prev ? Math.hypot(s.x - A.prev.x, s.y - A.prev.y) : 0;
+    A.prev = { x: s.x, y: s.y };
+    if (A.state === 'out') {
+      if (!A.ref || Math.hypot(s.x - A.ref.x, s.y - A.ref.y) > 0.07) { A.ref = { x: s.x, y: s.y }; A.since = now; return; }   /* still moving */
+      if (now - A.since < (L.subSrc === 'tap' ? 350 : 700)) return;
+      var plan = azPlan(true);
+      if (plan) { A.tw = plan.w; A.tx0 = plan.x0; A.ty0 = plan.y0; A.state = 'in'; A.badAt = 0; }
+      else A.since = now;                               /* well framed already: look again in a while */
+      return;
+    }
+    if (jump > 0.2) { azOut(); return; }                 /* the mark jumped: a different subject */
+    var b = liveBox(), x0 = (b.cx - b.w / 2 - A.tx0) / A.tw, x1 = (b.cx + b.w / 2 - A.tx0) / A.tw, y0 = (b.cy - b.h / 2 - A.ty0) / A.tw, y1 = (b.cy + b.h / 2 - A.ty0) / A.tw;
+    var size = Math.max(x1 - x0, y1 - y0), bad = x0 < -0.02 || x1 > 1.02 || y0 < -0.02 || y1 > 1.02 || size > 0.85 || size < 0.28;
+    if (!bad) { A.badAt = 0; return; }                   /* sliced by the window, grown to fill it, or shrunk away */
+    if (!A.badAt) { A.badAt = now; return; }
+    if (now - A.badAt < 900) return;
+    var again = azPlan(false);
+    if (again) { A.tw = again.w; A.tx0 = again.x0; A.ty0 = again.y0; A.badAt = 0; } else azOut();
+  }
+  var calm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function azAnimate(ts) {
+    var A = L.az, dt = Math.min(100, Math.max(0, ts - (A.t || ts))); A.t = ts;
+    if (A.w === A.tw && A.x0 === A.tx0 && A.y0 === A.ty0) return;
+    var k = calm ? 1 : 1 - Math.exp(-dt / 170);
+    if (Math.abs(A.w - A.tw) < 0.002 && Math.abs(A.x0 - A.tx0) < 0.002 && Math.abs(A.y0 - A.ty0) < 0.002) k = 1;
+    /* width and corner move together, so every window on the way lies inside the frame */
+    A.w += (A.tw - A.w) * k; A.x0 += (A.tx0 - A.x0) * k; A.y0 += (A.ty0 - A.y0) * k;
+    if (k === 1) { A.w = A.tw; A.x0 = A.tx0; A.y0 = A.ty0; }
+    applyView();
   }
 
   function onOrient(ev) {
@@ -3261,10 +3339,12 @@ button { cursor: pointer; touch-action: manipulation; }
       if (t.src) { var pv = (L.tilt.known && L.tilt.src === 'image') ? L.tilt.deg : t.deg; L.tilt = { deg: pv + 0.4 * (t.deg - pv), known: true, src: 'image' }; L.tiltMiss = 0; }
       else if (++L.tiltMiss > 3) L.tilt = { deg: 0, known: false, src: null };
     }
-    var big = !!L.box && L.box.bw * L.box.bh > 0.4;
+    azUpdate(performance.now());
+    var vw2 = L.az.tw, big = !!L.box && (L.box.bw / vw2) * (L.box.bh / vw2) > 0.4;
     var liveFace = L.kind === 'face' && L.subSrc === 'model';
-    L.adv = E.advise({ f: L.sub, big: big, custom: L.custom, tilt: L.tilt, ex: L.ex, face: liveFace,
-      bc: (L.sub && L.box) ? { x: L.sub.x + (L.box.dx || 0), y: L.sub.y + (L.box.dy || 0) } : null });
+    L.adv = E.advise({ f: L.sub ? toView(L.sub) : null, big: big, custom: L.custom, tilt: L.tilt, ex: L.ex, face: liveFace,
+      bc: (L.sub && L.box) ? toView({ x: L.sub.x + (L.box.dx || 0), y: L.sub.y + (L.box.dy || 0) }) : null });
+    if (L.az.state === 'in') L.adv.chips.push({ t: 'Auto zoom ' + (1 / L.az.tw).toFixed(1) + '×', s: 'ok' });
     if (SF.state === 'loading' && !L.sub) L.adv.chips.unshift({ t: 'Loading subject finder', s: 'off' });
     var key = L.adv.primary + '|' + L.adv.chips.map(function (c) { return c.s + c.t; }).join('|');
     if (key !== L.key) {
@@ -3276,9 +3356,10 @@ button { cursor: pointer; touch-action: manipulation; }
   function drawLive() {
     var ctx = ov.getContext('2d');
     ctx.setTransform(L.d, 0, 0, L.d, 0, 0); ctx.clearRect(0, 0, L.fw, L.fh);
+    var vs = L.sub ? toView(L.sub) : null, vb = (L.box && L.sub && L.subSrc !== 'tap') ? toView({ x: L.sub.x + (L.box.dx || 0), y: L.sub.y + (L.box.dy || 0) }) : null;
     drawMarks(ctx, { x: 0, y: 0, w: L.fw, h: L.fh }, {
-      grid: S.prefs.grid, f: L.sub,
-      box: (L.box && L.sub && L.subSrc !== 'tap') ? { w: L.box.bw, h: L.box.bh, cx: L.sub.x + (L.box.dx || 0), cy: L.sub.y + (L.box.dy || 0) } : null,
+      grid: S.prefs.grid, f: vs,
+      box: vb ? { w: L.box.bw / L.az.w, h: L.box.bh / L.az.w, cx: vb.x, cy: vb.y } : null,
       place: L.adv ? L.adv.place : null, tilt: L.tilt, live: true
     });
   }
@@ -3289,6 +3370,7 @@ button { cursor: pointer; touch-action: manipulation; }
       L.last = ts;
       try { liveAnalyse(); } catch (e) { /* a dropped frame: try the next one */ }
     }
+    azAnimate(ts);
     drawLive();
   }
 
@@ -3313,8 +3395,12 @@ button { cursor: pointer; touch-action: manipulation; }
     if (was.ring && L.custom) { L.custom = null; toast('Back to the nearest third.'); return; }
     var pt = ovPoint(e);
     if (pt.x < 0 || pt.x > 1 || pt.y < 0 || pt.y > 1) return;
-    L.tracker = L.pl ? E.tracker(L.pl, pt.x, pt.y) : null; L.auto = null;
-    L.sub = { x: pt.x, y: pt.y }; L.subSrc = L.tracker ? 'tap' : 'auto'; L.box = null; L.pend = null;
+    var bp = toBase(pt); bp.x = clamp(bp.x, 0, 1); bp.y = clamp(bp.y, 0, 1);
+    L.tracker = L.pl ? E.tracker(L.pl, bp.x, bp.y) : null; L.auto = null;
+    L.sub = { x: bp.x, y: bp.y }; L.subSrc = L.tracker ? 'tap' : 'auto'; L.box = null; L.pend = null;
+    var reg = L.pl ? E.regionAt(L.pl, bp.x, bp.y) : null;       /* how big the tapped thing is, for auto zoom */
+    L.tapBox = (reg && !reg.loose) ? { dx: reg.x - bp.x, dy: reg.y - bp.y, w: reg.bw, h: reg.bh } : null;
+    if (L.az.state === 'in') azOut();
   }
   ov.addEventListener('pointerup', ovEnd);
   ov.addEventListener('pointercancel', ovEnd);
@@ -3337,7 +3423,9 @@ button { cursor: pointer; touch-action: manipulation; }
         };
         if (L.kind === 'face' && L.subSrc === 'model') sub.kind = 'face';
       }
-      loadCapture(c, { ncx: (r.sx + r.sw / 2) / vw, ncy: (r.sy + r.sh / 2) / vh, ncw: r.sw / vw, ratio: L.ratio, flip: a > 1, subject: sub });
+      var A = L.az, wcx = A.x0 + A.w / 2, wcy = A.y0 + A.w / 2;
+      if (L.facing === 'user') wcx = 1 - wcx;
+      loadCapture(c, { ncx: (r.sx + wcx * r.sw) / vw, ncy: (r.sy + wcy * r.sh) / vh, ncw: A.w * r.sw / vw, ratio: L.ratio, flip: a > 1, subject: sub });
     } catch (e) {
       toast('That frame did not save. Try the shutter again.');
     } finally { L.busy = false; }
@@ -3356,6 +3444,12 @@ button { cursor: pointer; touch-action: manipulation; }
       requestRender();
     });
     $('bGrid').setAttribute('aria-pressed', S.prefs.grid ? 'true' : 'false'); $('bGrid').textContent = S.prefs.grid ? 'Grid on' : 'Grid off';
+    $('bAz').addEventListener('click', function () {
+      S.prefs.autoZoom = !S.prefs.autoZoom; savePrefs();
+      this.setAttribute('aria-pressed', S.prefs.autoZoom ? 'true' : 'false');
+      if (!S.prefs.autoZoom) azOut();
+    });
+    $('bAz').setAttribute('aria-pressed', S.prefs.autoZoom ? 'true' : 'false');
   }
 
   /* ---------- sample scene: a small boat, dead centre, on a crooked horizon ---------- */
@@ -3401,7 +3495,7 @@ button { cursor: pointer; touch-action: manipulation; }
   /* ---------- wiring ---------- */
   function setAbout() {
     var inClaude = S.framed && !!window.claude, t;
-    if (S.liveCapable) t = 'Press Shoot, start the camera, and the coach works before you take the picture: tap your subject, follow the instruction, shoot when it says lined up. Drag the ring to choose your own spot.';
+    if (S.liveCapable) t = 'Press Shoot, start the camera, and the coach works before you take the picture: tap your subject, follow the instruction, shoot when it says lined up. Once the subject holds still the view zooms in on it; Auto zoom turns that off. Drag the ring to choose your own spot.';
     else if (inClaude) t = 'Claude does not let pages open a live camera, so Shoot opens your phone\'s camera and the coach reframes the photo afterwards. Put this same page on any HTTPS site and the live viewfinder switches on; from there it can also be added to your home screen and used offline.';
     else t = 'No live camera is available to this page, so Shoot opens your device\'s camera and the coach reframes the photo afterwards.';
     $('aboutLive').textContent = t;
