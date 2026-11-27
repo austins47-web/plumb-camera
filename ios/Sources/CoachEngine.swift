@@ -24,7 +24,7 @@ final class CoachEngine: ObservableObject {
     private var shutter = AutoShutter()
     private var countTimer: Timer?
     private var tapAt: CFTimeInterval = 0
-    private var zoomAt: CFTimeInterval = 0
+    private var zoomer = AutoZoom()
     private var lostAt: CFTimeInterval?
     private var lastAnchor: CGPoint?
 
@@ -32,9 +32,9 @@ final class CoachEngine: ObservableObject {
         let d = UserDefaults.standard
         if let g = d.string(forKey: "guide"), let k = GuideKind(rawValue: g) { guide = k }
         if [0, 3, 10].contains(d.integer(forKey: "timerSeconds")) { timerSeconds = d.integer(forKey: "timerSeconds") }
-        if let v = d.object(forKey: "autoZoom") as? Bool { autoZoom = v }
-        if let v = d.object(forKey: "autoShutter") as? Bool { autoShutter = v }
-        if let v = d.object(forKey: "showLevel") as? Bool { showLevel = v }
+        if d.object(forKey: "autoZoom") != nil { autoZoom = d.bool(forKey: "autoZoom") }
+        if d.object(forKey: "autoShutter") != nil { autoShutter = d.bool(forKey: "autoShutter") }
+        if d.object(forKey: "showLevel") != nil { showLevel = d.bool(forKey: "showLevel") }
     }
 
     func attach(_ cam: Camera) {
@@ -74,7 +74,8 @@ final class CoachEngine: ObservableObject {
         let now = CACurrentMediaTime()
         if tapped, found.tracked == nil, now - tapAt > 0.8 { tapped = false }
 
-        var s = Coach.pick(found, near: subject?.centre)
+        let raw = Coach.pick(found, near: subject?.centre)
+        var s = raw
         if let n = s, let o = subject, n.kind == o.kind, Coach.dist(n.centre, o.centre) < 0.18 {
             s = Coach.blend(o, n, 0.45)
         }
@@ -99,17 +100,12 @@ final class CoachEngine: ObservableObject {
         if next != advice { advice = next }
 
         if autoZoom, let cam = camera {
-            if let s = s {
+            if s != nil {
                 lostAt = nil
-                if isLocked, now - zoomAt > 0.55 {
-                    let r = Coach.zoomRatio(s)
-                    if r >= 1.12 {
-                        cam.nudgeZoom(by: min(r, 1.5))
-                        zoomAt = now
-                    } else if r <= 0.88 {
-                        cam.nudgeZoom(by: max(r, 0.7))
-                        zoomAt = now
-                    }
+                let z = cam.zoomState
+                if let to = zoomer.step(now: now, subject: isLocked ? raw : nil, frameZoom: found.zoom, ramping: found.ramping,
+                                        current: z.current, base: z.base, cap: z.cap) {
+                    cam.autoZoom(to: to)
                 }
             } else if let l = lostAt {
                 if now - l > 1.2 { cam.zoomToBase() }

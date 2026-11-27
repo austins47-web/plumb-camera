@@ -129,6 +129,61 @@ do {
     check(Coach.zoomRatio(low) >= 0.99, "a body running out of the bottom does not force the zoom out: \(Coach.zoomRatio(low))")
 }
 
+// Auto zoom with frames that arrive late: it must settle in a move or two and not hunt.
+func simulate(_ world: Subject, rampRate: Double) -> (zoom: CGFloat, moves: Int) {
+    func seen(at z: CGFloat) -> Subject {
+        func scale(_ r: CGRect) -> CGRect {
+            CGRect(x: 0.5 + (r.minX - 0.5) * z, y: 0.5 + (r.minY - 0.5) * z, width: r.width * z, height: r.height * z)
+        }
+        return Subject(kind: world.kind, box: scale(world.box), frameBox: Coach.clip(scale(world.frameBox)), keep: Coach.clip(scale(world.keep)),
+                       anchor: CGPoint(x: 0.5 + (world.anchor.x - 0.5) * z, y: 0.5 + (world.anchor.y - 0.5) * z))
+    }
+    var az = AutoZoom()
+    var lens: CGFloat = 1, target: CGFloat = 1
+    var moves = 0
+    var pending: [(due: Double, zoom: CGFloat, ramping: Bool)] = []
+    var t = 0.0
+    while t < 12 {
+        // the lens moves towards its target
+        if rampRate <= 0 { lens = target } else if lens != target {
+            let f = CGFloat(pow(2, rampRate * 0.02))
+            lens = lens < target ? min(target, lens * f) : max(target, lens / f)
+        }
+        if Int((t * 50).rounded()) % 5 == 0 { pending.append((t + 0.16, lens, lens != target)) }
+        while let p = pending.first, p.due <= t {
+            pending.removeFirst()
+            if let z = az.step(now: t, subject: seen(at: p.zoom), frameZoom: p.zoom, ramping: p.ramping, current: target, base: 1, cap: 4.5) {
+                target = z
+                moves += 1
+            }
+        }
+        t += 0.02
+    }
+    return (lens, moves)
+}
+
+do {
+    let face = Coach.faceSubject(box(0.265, 0.30375, 0.15, 0.1125), bodies: [])
+    for rate in [0.0, 2.0] {
+        let r = simulate(face, rampRate: rate)
+        check(near(r.zoom, Coach.zoomRatio(face), 0.06), "face off to one side settles where it should (rate \(rate)): \(r.zoom)")
+        check(r.moves >= 1 && r.moves <= 2, "and gets there in a move or two (rate \(rate)): \(r.moves)")
+    }
+    let small = Coach.plain(.object, box(0.46, 0.46, 0.08, 0.08))
+    let r = simulate(small, rampRate: 2)
+    check(near(r.zoom, 4.5, 0.01) && r.moves <= 2, "a small centred object runs to the limit and stops: \(r.zoom), \(r.moves) moves")
+
+    let wide = Coach.plain(.object, box(0.2, 0.2, 0.6, 0.6))
+    let w = simulate(wide, rampRate: 2)
+    check(w.zoom == 1 && w.moves == 0, "a subject that already fills the frame is left alone")
+
+    var az = AutoZoom()
+    check(az.step(now: 1, subject: small, frameZoom: 1, ramping: true, current: 1, base: 1, cap: 4.5) == nil, "no decision while the lens is moving")
+    check(az.step(now: 1.1, subject: small, frameZoom: 1, ramping: false, current: 1, base: 1, cap: 4.5) == nil, "nor just after it stops")
+    check(az.step(now: 1.4, subject: small, frameZoom: 1, ramping: false, current: 1, base: 1, cap: 4.5) != nil, "then it decides")
+    check(az.step(now: 3, subject: nil, frameZoom: 1, ramping: false, current: 2, base: 1, cap: 4.5) == nil, "no subject, no move")
+}
+
 // Lock and auto shutter
 do {
     var lock = LockTracker()

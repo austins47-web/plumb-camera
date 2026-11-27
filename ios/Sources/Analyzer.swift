@@ -10,6 +10,7 @@ final class Analyzer {
     private let faceRequest = VNDetectFaceRectanglesRequest()
     private let bodyRequest = VNDetectHumanRectanglesRequest()
     private let animalRequest = VNRecognizeAnimalsRequest()
+    private let objectRequest = VNGenerateObjectnessBasedSaliencyImageRequest()
     private let saliencyRequest = VNGenerateAttentionBasedSaliencyImageRequest()
 
     private var sequence = VNSequenceRequestHandler()
@@ -26,7 +27,7 @@ final class Analyzer {
 
     init() {
         #if targetEnvironment(simulator)
-        for r in [faceRequest, bodyRequest, animalRequest, saliencyRequest] as [VNRequest] { r.usesCPUOnly = true }
+        for r in [faceRequest, bodyRequest, animalRequest, objectRequest, saliencyRequest] as [VNRequest] { r.usesCPUOnly = true }
         #endif
     }
 
@@ -51,19 +52,38 @@ final class Analyzer {
     private func run(_ input: Input) -> Detections {
         var d = Detections()
         let handler: VNImageRequestHandler
+        // Frames should arrive upright. If one arrives on its side, tell Vision so its answers are still upright.
+        var orientation = CGImagePropertyOrientation.up
         switch input {
-        case .buffer(let b): handler = VNImageRequestHandler(cvPixelBuffer: b, orientation: .up, options: [:])
-        case .image(let i): handler = VNImageRequestHandler(cgImage: i, orientation: .up, options: [:])
+        case .buffer(let b):
+            if CVPixelBufferGetWidth(b) > CVPixelBufferGetHeight(b) { orientation = .right }
+            handler = VNImageRequestHandler(cvPixelBuffer: b, orientation: orientation, options: [:])
+        case .image(let i):
+            handler = VNImageRequestHandler(cgImage: i, orientation: orientation, options: [:])
         }
         // One at a time, so a detector that fails on this frame does not take the others with it.
-        let requests: [VNRequest] = [faceRequest, bodyRequest, animalRequest, saliencyRequest]
-        for r in requests { try? handler.perform([r]) }
-
+        try? handler.perform([faceRequest])
+        try? handler.perform([bodyRequest])
         d.faces = (faceRequest.results ?? []).map { Analyzer.flip($0.boundingBox) }
         d.bodies = (bodyRequest.results ?? []).map { Analyzer.flip($0.boundingBox) }
-        d.animals = (animalRequest.results ?? []).map { Analyzer.flip($0.boundingBox) }
-        if let s = saliencyRequest.results?.first, let found = s.salientObjects {
-            d.objects = found.map { Analyzer.flip($0.boundingBox) }
+
+        // With a clear person in view the rest is not needed, which keeps the phone cool.
+        let person = d.faces.contains { $0.height >= 0.045 } || d.bodies.contains { $0.height >= 0.12 }
+        if !person {
+            try? handler.perform([animalRequest])
+            d.animals = (animalRequest.results ?? []).map { Analyzer.flip($0.boundingBox) }
+            if d.animals.isEmpty {
+                try? handler.perform([objectRequest])
+                if let s = objectRequest.results?.first, let found = s.salientObjects {
+                    d.objects = found.map { Analyzer.flip($0.boundingBox) }
+                }
+                if d.objects.isEmpty {
+                    try? handler.perform([saliencyRequest])
+                    if let s = saliencyRequest.results?.first, let found = s.salientObjects {
+                        d.objects = found.map { Analyzer.flip($0.boundingBox) }
+                    }
+                }
+            }
         }
 
         lock.lock()
@@ -90,8 +110,8 @@ final class Analyzer {
         if let r = trackRequest {
             do {
                 switch input {
-                case .buffer(let b): try sequence.perform([r], on: b, orientation: .up)
-                case .image(let i): try sequence.perform([r], on: i, orientation: .up)
+                case .buffer(let b): try sequence.perform([r], on: b, orientation: orientation)
+                case .image(let i): try sequence.perform([r], on: i, orientation: orientation)
                 }
                 let first: VNObservation? = r.results?.first
                 if let o = first as? VNDetectedObjectObservation, o.confidence >= 0.3 {

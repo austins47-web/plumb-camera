@@ -42,6 +42,9 @@ struct Detections {
     var objects: [CGRect] = []
     /// Where the thing the user tapped is now, while it is still being followed.
     var tracked: CGRect?
+    /// The lens zoom this frame was taken at, and whether the lens was still moving.
+    var zoom: CGFloat = 1
+    var ramping = false
 }
 
 struct Subject: Equatable {
@@ -314,5 +317,26 @@ struct AutoShutter {
             return true
         }
         return false
+    }
+}
+
+/// Decides where the lens should be. Each frame carries the zoom it was taken at, so the answer is an
+/// absolute zoom and a late or repeated frame cannot push it further than intended.
+struct AutoZoom {
+    private var quietUntil: TimeInterval = 0
+
+    /// The zoom to move to, or nil to stay put. `current` is where the lens is heading now.
+    mutating func step(now: TimeInterval, subject: Subject?, frameZoom: CGFloat, ramping: Bool,
+                       current: CGFloat, base: CGFloat, cap: CGFloat) -> CGFloat? {
+        if ramping {
+            quietUntil = max(quietUntil, now + 0.25)
+            return nil
+        }
+        guard now >= quietUntil, let s = subject, frameZoom > 0, current > 0 else { return nil }
+        let want = min(max(frameZoom * Coach.zoomRatio(s), base), max(base, cap))
+        let rel = want / current
+        guard rel >= 1.12 || rel <= 0.88 else { return nil }
+        quietUntil = now + 0.4
+        return want
     }
 }

@@ -293,7 +293,7 @@ struct CameraScreen: View {
                 coach.tap(at: CGPoint(x: p.x / size.width, y: p.y / size.height))
                 cam.focus(atLayerPoint: p)
             }
-            .overlay(alignment: .topLeading) { chips }
+            .overlay(alignment: .bottomLeading) { chips }
             .overlay(alignment: .topTrailing) { zoomChip }
         }
         .aspectRatio(3.0 / 4.0, contentMode: .fit)
@@ -301,11 +301,11 @@ struct CameraScreen: View {
     }
 
     private var chips: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        HStack(spacing: 6) {
             if let s = coach.subject {
                 if coach.tapped {
                     Button(action: { coach.clearTap() }) {
-                        Chip(text: "Your pick · back to auto", tint: Theme.accent)
+                        Chip(text: "Your pick \u{00D7}", tint: Theme.accent)
                             .frame(minHeight: 44)
                     }
                     .accessibilityLabel("Stop following your pick and choose the subject automatically")
@@ -320,7 +320,8 @@ struct CameraScreen: View {
                 Chip(text: abs(t) <= 1.2 ? "Level" : String(format: "Tilted %.1f°", abs(t)), tint: abs(t) <= 1.2 ? Theme.ok : Theme.warn)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
     }
 
     private var zoomChip: some View {

@@ -186,7 +186,11 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
         let now = CACurrentMediaTime()
         guard now - lastAnalysis >= 0.08, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastAnalysis = now
-        let found = analyzer.analyze(buffer: buffer)
+        var found = analyzer.analyze(buffer: buffer)
+        if let d = device {
+            found.zoom = d.videoZoomFactor
+            found.ramping = d.isRampingVideoZoom
+        }
         DispatchQueue.main.async { self.onDetections?(found) }
     }
 
@@ -199,11 +203,15 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
         move(to: stop.factor, rate: 8)
     }
 
-    /// Auto zoom: close in or back off by this ratio, never wider than the chosen lens.
-    func nudgeZoom(by ratio: CGFloat) {
-        let t = min(max(targetFactor * ratio, baseFactor), capFactor)
+    /// Where the lens is heading, the lens the user chose, and how far auto zoom may go.
+    /// These are the device's own numbers, the same ones each frame is tagged with.
+    var zoomState: (current: CGFloat, base: CGFloat, cap: CGFloat) { (targetFactor, baseFactor, capFactor) }
+
+    /// Auto zoom: glide to this zoom, never wider than the chosen lens.
+    func autoZoom(to factor: CGFloat) {
+        let t = min(max(factor, baseFactor), max(baseFactor, capFactor))
         if abs(t - targetFactor) / targetFactor < 0.03 { return }
-        move(to: t, rate: 2.5)
+        move(to: t, rate: 2)
     }
 
     func zoomToBase() {
@@ -364,6 +372,7 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
             var found = Detections()
             if let cg = made.image.cgImage { found = self.analyzer.analyze(image: cg) }
             if let f = made.face { found.faces = [f] }
+            found.zoom = z
             DispatchQueue.main.async {
                 self.demoFrame = made.image
                 self.onDetections?(found)
