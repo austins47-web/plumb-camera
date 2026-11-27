@@ -257,6 +257,28 @@ button { cursor: pointer; touch-action: manipulation; }
   background: var(--bg); color: var(--ink); font: 500 16px var(--f-body);
 }
 @media (min-width: 760px) { .slgrid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; } }
+
+/* live camera extras */
+.shootside { display: flex; gap: 6px; }
+.shutter { position: relative; }
+.shutter[data-badge]::after {
+  content: attr(data-badge); position: absolute; right: -14px; top: -8px; padding: 2px 6px; border-radius: 10px;
+  background: var(--accent); color: var(--accent-ink); font: 700 12px var(--f-label); letter-spacing: 0.05em; text-transform: uppercase;
+}
+.tint { position: absolute; inset: 0; pointer-events: none; }
+.count {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  min-width: 96px; height: 96px; border-radius: 48px; display: grid; place-items: center;
+  background: rgba(18, 18, 18, 0.62); color: #fff; font: 700 56px var(--f-label); font-variant-numeric: tabular-nums;
+}
+.lookrow {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 6px; padding: 8px; overflow-x: auto;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0)); -webkit-overflow-scrolling: touch; scrollbar-width: none;
+}
+.lookrow::-webkit-scrollbar { display: none; }
+.lookrow .opt { flex: none; background: rgba(18, 18, 18, 0.78); color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.lookrow .opt[aria-pressed="true"] { background: #fff; color: #111; border-color: #fff; }
+#shCam .sheet-box { display: flex; flex-direction: column; gap: 8px; }
 </style>
 </head>
 <body>
@@ -284,7 +306,10 @@ button { cursor: pointer; touch-action: manipulation; }
     <div id="camStage" class="stage">
       <div id="vf" class="vf" hidden>
         <video id="vid" playsinline muted autoplay></video>
+        <div id="tint" class="tint"></div>
         <canvas id="ov" aria-label="Viewfinder. Tap your subject. Drag the ring to choose where it should sit."></canvas>
+        <div id="count" class="count" aria-live="assertive" hidden></div>
+        <div id="lookRow" class="lookrow" role="group" aria-label="Film look" hidden></div>
         <div id="flash" class="flash"></div>
       </div>
       <div id="gate" class="gate">
@@ -304,9 +329,12 @@ button { cursor: pointer; touch-action: manipulation; }
         <button id="bAz" class="opt" type="button" aria-pressed="true">Auto zoom</button>
       </div>
       <div class="shootrow">
-        <button id="bFlip" class="btn" type="button">Flip</button>
+        <div class="shootside">
+          <button id="bFlip" class="btn" type="button">Flip</button>
+          <button id="bLook" class="btn" type="button" aria-pressed="false" aria-label="Film look for the next photo">Look</button>
+        </div>
         <button id="bShutter" class="shutter" type="button" aria-label="Take photo" disabled><i></i></button>
-        <button id="bGrid" class="btn" type="button" aria-pressed="true">Grid on</button>
+        <div class="shootside"><button id="bOpts" class="btn" type="button">Options</button></div>
       </div>
     </div>
   </section>
@@ -406,6 +434,21 @@ button { cursor: pointer; touch-action: manipulation; }
       <a id="aDown" class="btn" hidden>Download</a>
     </div>
     <p id="expHint" class="fine">You can also press and hold the photo and choose Save to Photos.</p>
+  </div>
+</div>
+
+<div id="shCam" class="sheet" role="dialog" aria-modal="true" aria-labelledby="hCam" hidden>
+  <div class="sheet-box">
+    <div class="sheet-head"><h2 id="hCam">Camera options</h2><button class="btn" type="button" data-close>Close</button></div>
+    <span class="lab" id="gdLab">Guide lines</span>
+    <div class="optrow" id="guides" role="group" aria-labelledby="gdLab"></div>
+    <p class="fine">The coach always works to the thirds. The other guides are for your own eye.</p>
+    <span class="lab" id="tmLab">Timer</span>
+    <div class="optrow" id="timers" role="group" aria-labelledby="tmLab"></div>
+    <div class="switch"><input type="checkbox" id="swAuto"><label for="swAuto">Auto shutter</label></div>
+    <p class="fine">Takes the photo by itself once the subject is lined up, the phone is level and the frame has held still, after a count of two.</p>
+    <div class="switch" id="rowTorch" hidden><input type="checkbox" id="swTorch"><label for="swTorch">Torch</label></div>
+    <p class="fine">Every press of the shutter takes five frames and keeps the sharpest.</p>
   </div>
 </div>
 
@@ -1146,6 +1189,15 @@ button { cursor: pointer; touch-action: manipulation; }
     return { primary: primary, aligned: aligned, chips: chips, place: pl };
   };
 
+  /* How crisp a frame is: the mean strength of fine detail (a Laplacian over brightness). Used to
+     pick the sharpest of several frames of the same scene; only comparisons between them mean anything. */
+  E.sharpness = function (rgba, w, h) {
+    var n = w * h, Y = new Float32Array(n), i, p, sum = 0, c = 0;
+    for (i = 0, p = 0; i < n; i++, p += 4) Y[i] = 0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2];
+    for (var y = 1; y < h - 1; y++) for (var x = 1, q = y * w + 1; x < w - 1; x++, q++) { sum += Math.abs(4 * Y[q] - Y[q - 1] - Y[q + 1] - Y[q - w] - Y[q + w]); c++; }
+    return c ? sum / c : 0;
+  };
+
   /* Clockwise device roll, in degrees, from a deviceorientation reading and the screen angle. */
   E.rollFromOrientation = function (beta, gamma, screenAngle) {
     var b = beta * Math.PI / 180, g = gamma * Math.PI / 180, A = (screenAngle || 0) * Math.PI / 180;
@@ -1836,11 +1888,12 @@ button { cursor: pointer; touch-action: manipulation; }
   var MAX_EDGE = 3264, PREV_EDGE = 1280, AN_EDGE = 256;
   var CARD = '#777776', MARK = '#FF5A3C', OKC = '#6FE3A0';
   var RATIO_KEYS = ['orig', '1:1', '4:5', '3:4', '2:3', '9:16'], LIVE_RATIOS = ['1:1', '4:5', '3:4', '9:16'];
+  var GUIDES = [['thirds', 'Thirds'], ['golden', 'Golden'], ['diagonal', 'Diagonals'], ['centre', 'Centre'], ['off', 'Off']];
 
   var app = $('app'), cv = $('cv'), stage = $('stage'), vid = $('vid'), ov = $('ov'), vf = $('vf');
   var S = {
     view: 'editor', tab: 'frame', photo: null, roll: [], uid: 0, framed: false, liveCapable: false,
-    caps: { downloads: null, sample: null }, prefs: { ratio: '4:5', frame: 'none', stamp: false, grid: true, size: 'std', autoZoom: true }, looks: [],
+    caps: { downloads: null, sample: null }, prefs: { ratio: '4:5', frame: 'none', stamp: false, guide: 'thirds', size: 'std', autoZoom: true, timer: 0, autoShutter: false }, looks: [],
     compare: false, cache: null, thumbKey: null, exp: null, expFile: null, sw: 0, sh: 0, dpr: 1, chipKey: '', asking: false
   };
   var SYNC = [];
@@ -1852,7 +1905,8 @@ button { cursor: pointer; touch-action: manipulation; }
       if (!p || typeof p !== 'object') return;
       if (RATIO_KEYS.indexOf(p.ratio) >= 0) S.prefs.ratio = p.ratio;
       if (typeof p.frame === 'string' && D.FRAMES.some(function (f) { return f.id === p.frame; })) S.prefs.frame = p.frame;
-      S.prefs.stamp = !!p.stamp; S.prefs.grid = p.grid !== false; S.prefs.size = p.size === 'full' ? 'full' : 'std'; S.prefs.autoZoom = p.autoZoom !== false;
+      S.prefs.stamp = !!p.stamp; S.prefs.guide = GUIDES.some(function (g) { return g[0] === p.guide; }) ? p.guide : (p.grid === false ? 'off' : 'thirds');
+      S.prefs.timer = (p.timer === 3 || p.timer === 10) ? p.timer : 0; S.prefs.autoShutter = !!p.autoShutter; S.prefs.size = p.size === 'full' ? 'full' : 'std'; S.prefs.autoZoom = p.autoZoom !== false;
     } catch (e) { /* storage is a convenience only */ }
   }
   /* saved looks: your own slider settings under a name, kept in this browser when it allows */
@@ -1951,7 +2005,7 @@ button { cursor: pointer; touch-action: manipulation; }
       f = E.toFrame(p.crop, a, sb.x * p.W, sb.y * p.H);
       box = { w: sb.bw * p.W / p.crop.cw, h: sb.bh * p.H / (p.crop.cw / a), cx: fb.x, cy: fb.y };
     }
-    return { grid: S.prefs.grid, f: f, box: box, place: placeOf(p), live: false };
+    return { guide: S.prefs.guide, f: f, box: box, place: placeOf(p), live: false };
   }
   /* where the subject sits in the current crop; a face is judged by its eyes, a frame-filler by its box */
   function placeOf(p) {
@@ -2223,13 +2277,15 @@ button { cursor: pointer; touch-action: manipulation; }
     p.crop = E.clampCrop({ cx: live.ncx * p.W, cy: live.ncy * p.H, cw: live.ncw * p.W, theta: 0 }, p.W, p.H, aspectOf(p));
     p.manual = true;
     if (live.subject) p.subject = live.subject;
-    p.note = 'Kept as you framed it. The whole sensor frame is saved, so you can still re-crop or straighten here.';
-    if (!p.subject) locate(p).then(function () { if (S.photo === p) { p.note = 'Kept as you framed it. The whole sensor frame is saved, so you can still re-crop or straighten here.'; showNote(); } });
+    var kept = 'Kept as you framed it' + (live.burst > 1 ? ', the sharpest of ' + live.burst + ' frames' : '') + '. The whole sensor frame is saved, so you can still re-crop or straighten here.';
+    p.note = kept;
+    if (live.look && live.look !== 'natural') p.dev = D.defaults(live.look);
+    if (!p.subject) locate(p).then(function () { if (S.photo === p) { p.note = kept; showNote(); } });
     rollAdd(p);
     p.encoding = true;
     canvasBlob(master, 'image/jpeg', 0.95).then(function (b) {
       p.blob = b;
-      var e = rollFind(p.rid); if (e) e.blob = b;
+      var e = rollFind(p.rid); if (e) { e.blob = b; dbFile(e); }
     }).catch(function () { /* the photo stays open; it just cannot be reopened from the roll */ }).then(function () {
       p.encoding = false;
       if (S.photo !== p) freePhoto(p);
@@ -2265,11 +2321,61 @@ button { cursor: pointer; touch-action: manipulation; }
     syncUI(); requestRender();
   }
 
+  /* ---------- the roll, kept on this device ----------
+     Two stores: the photo files (written once each) and the small records of how each is framed
+     and developed (written whenever that changes). Where the browser refuses, the roll simply
+     lasts until the page is closed, as it used to. */
+  var DB = { db: null, ok: false, warned: false };
+  function dbOpen() {
+    return new Promise(function (res) {
+      try {
+        if (!window.indexedDB || TEST.noStore) { res(false); return; }
+        var rq = indexedDB.open('plumb', 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore('roll', { keyPath: 'rid' }); rq.result.createObjectStore('files', { keyPath: 'rid' }); };
+        rq.onsuccess = function () { DB.db = rq.result; DB.ok = true; res(true); };
+        rq.onerror = rq.onblocked = function () { res(false); };
+      } catch (e) { res(false); }
+    });
+  }
+  function dbDo(stores, mode, fn) {
+    return new Promise(function (res) {
+      if (!DB.ok) { res(null); return; }
+      try {
+        var tx = DB.db.transaction(stores, mode), got = fn(tx);
+        tx.oncomplete = function () { res(got && got.result !== undefined ? got.result : true); };
+        tx.onerror = tx.onabort = function () {
+          res(null);
+          if (mode === 'readwrite' && !DB.warned) { DB.warned = true; toast('This device has no room left to keep the roll. New photos last until you close the app, so save the ones you want.', 6500); }
+        };
+      } catch (e) { res(null); }
+    });
+  }
+  function dbFile(e) { return (e && e.blob) ? dbDo('files', 'readwrite', function (tx) { return tx.objectStore('files').put({ rid: e.rid, blob: e.blob }); }) : Promise.resolve(null); }
+  function dbMeta(e) { return (e && e.state) ? dbDo('roll', 'readwrite', function (tx) { return tx.objectStore('roll').put({ rid: e.rid, t: e.t, thumb: e.thumb, state: e.state, W: e.W, H: e.H }); }) : Promise.resolve(null); }
+  function dbDel(rid) { return dbDo(['roll', 'files'], 'readwrite', function (tx) { tx.objectStore('roll').delete(rid); return tx.objectStore('files').delete(rid); }); }
+  async function dbLoad() {
+    if (!await dbOpen()) return;
+    var metas = await dbDo('roll', 'readonly', function (tx) { return tx.objectStore('roll').getAll(); });
+    var files = await dbDo('files', 'readonly', function (tx) { return tx.objectStore('files').getAll(); });
+    if (!metas || !files) return;
+    var byId = {}; files.forEach(function (f) { byId[f.rid] = f.blob; });
+    var have = {}; S.roll.forEach(function (e) { have[e.rid] = 1; });
+    metas.sort(function (a, b) { return (b.t || 0) - (a.t || 0); }).forEach(function (m) {
+      if (have[m.rid] || !byId[m.rid] || !m.state) return;
+      S.roll.push({ rid: m.rid, t: m.t, blob: byId[m.rid], thumb: m.thumb, state: m.state, W: m.W, H: m.H });
+    });
+    files.forEach(function (f) { if (!metas.some(function (m) { return m.rid === f.rid; }) && !have[f.rid]) dbDel(f.rid); });   /* a file whose record never got written */
+    $('rollN').textContent = S.roll.length;
+  }
+  var keepTimer = 0;
+  function keepSoon() { clearTimeout(keepTimer); keepTimer = setTimeout(function () { if (S.view === 'editor') rollSync(); }, 3000); }
+
   /* ---------- roll ---------- */
   function rollFind(rid) { for (var i = 0; i < S.roll.length; i++) if (S.roll[i].rid === rid) return S.roll[i]; return null; }
   function rollAdd(p) {
-    p.rid = p.id;
-    S.roll.unshift({ rid: p.rid, blob: p.blob, thumb: null, state: null });
+    p.rid = Math.floor(Date.now() * 1000 + Math.random() * 1000);   /* unique across visits */
+    var e = { rid: p.rid, t: Date.now(), blob: p.blob, thumb: null, state: null };
+    S.roll.unshift(e); dbFile(e);
     $('rollN').textContent = S.roll.length;
   }
   function snapshot(p) {
@@ -2298,6 +2404,7 @@ button { cursor: pointer; touch-action: manipulation; }
     var p = S.photo; if (!p || p.isExample || !p.crop) return;
     var e = rollFind(p.rid); if (!e) return;
     e.state = snapshot(p); e.thumb = makeThumb(p); e.W = p.W; e.H = p.H; if (p.blob) e.blob = p.blob;
+    dbMeta(e);
   }
   function openRoll() {
     rollSync();
@@ -2317,13 +2424,14 @@ button { cursor: pointer; touch-action: manipulation; }
       item.appendChild(open); item.appendChild(rm); g.appendChild(item);
     });
     $('rollEmpty').textContent = S.roll.length
-      ? 'These stay until you close this page, so save the ones you want.'
-      : 'Photos you shoot or open land here. They stay until you close this page, so save the ones you want.';
+      ? (DB.ok ? 'Kept on this device, with your edits, until you remove them. Save the ones you want in Photos.' : 'These stay until you close this page, so save the ones you want.')
+      : (DB.ok ? 'Photos you shoot or open land here and are kept on this device until you remove them.' : 'Photos you shoot or open land here. They stay until you close this page, so save the ones you want.');
     openSheet('shRoll');
   }
   function rollRemove(rid) {
     var cur = S.photo && S.photo.rid === rid;
     S.roll = S.roll.filter(function (e) { return e.rid !== rid; });
+    dbDel(rid);
     $('rollN').textContent = S.roll.length;
     if (cur) {
       freePhoto(S.photo); if (S.cache) freeCanvas(S.cache.cv);
@@ -2351,7 +2459,7 @@ button { cursor: pointer; touch-action: manipulation; }
     p.hist = p.hist.slice(0, p.hi + 1); p.hist.push({ key: key, st: st });
     if (p.hist.length > 40) p.hist.shift();
     p.hi = p.hist.length - 1;
-    syncHist();
+    syncHist(); keepSoon();
   }
   var histTimer = 0;
   function histSoon() { clearTimeout(histTimer); histTimer = setTimeout(histCommit, 450); }
@@ -2392,7 +2500,7 @@ button { cursor: pointer; touch-action: manipulation; }
   }
   function closeSheets() {
     var open = false;
-    ['shRoll', 'shExp', 'shAbout'].forEach(function (id) { if (!$(id).hidden) open = true; $(id).hidden = true; });
+    ['shRoll', 'shExp', 'shAbout', 'shCam'].forEach(function (id) { if (!$(id).hidden) open = true; $(id).hidden = true; });
     if (open && lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) { /* ignore */ } }
   }
 
@@ -2419,10 +2527,19 @@ button { cursor: pointer; touch-action: manipulation; }
     var i, pass;
     function ln(x0, y0, x1, y1) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
     ctx.save(); ctx.lineCap = 'round';
-    if (st.grid) {
+    var gd = st.guide || 'off';
+    if (gd !== 'off') {
       for (pass = 0; pass < 2; pass++) {
         ctx.strokeStyle = pass ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.3)'; ctx.lineWidth = pass ? 1 : 2.4;
-        for (i = 1; i <= 2; i++) { ln(b.x + b.w * i / 3, b.y, b.x + b.w * i / 3, b.y + b.h); ln(b.x, b.y + b.h * i / 3, b.x + b.w, b.y + b.h * i / 3); }
+        if (gd === 'thirds' || gd === 'golden') {
+          var g1 = gd === 'thirds' ? 1 / 3 : 0.382;
+          for (i = 0; i < 2; i++) { var gt = i ? 1 - g1 : g1; ln(b.x + b.w * gt, b.y, b.x + b.w * gt, b.y + b.h); ln(b.x, b.y + b.h * gt, b.x + b.w, b.y + b.h * gt); }
+        } else if (gd === 'diagonal') {
+          ln(b.x, b.y, b.x + b.w, b.y + b.h); ln(b.x + b.w, b.y, b.x, b.y + b.h);
+        } else if (gd === 'centre') {
+          ln(b.x + b.w / 2, b.y, b.x + b.w / 2, b.y + b.h); ln(b.x, b.y + b.h / 2, b.x + b.w, b.y + b.h / 2);
+          ctx.beginPath(); ctx.arc(b.x + b.w / 2, b.y + b.h / 2, Math.min(b.w, b.h) * 0.06, 0, 6.2832); ctx.stroke();
+        }
       }
     }
     if (st.live && st.tilt && st.tilt.known) {
@@ -2833,14 +2950,14 @@ button { cursor: pointer; touch-action: manipulation; }
     try {
       for (var i = 0; i < others.length; i++) {
         var e = others[i];
-        e.state.dev = Object.assign({}, p.dev); e.state.auto = false; e.state.autoPrev = null;
+        e.state.dev = Object.assign({}, p.dev); e.state.auto = false; e.state.autoPrev = null; dbMeta(e);
         try {
           var dec = await decodeImage(e.blob), W = e.W || dec.img.naturalWidth, k = Math.min(1, 480 / Math.max(dec.img.naturalWidth, dec.img.naturalHeight));
           var sm = D.makeCanvas(dec.img.naturalWidth * k, dec.img.naturalHeight * k);
           sm.getContext('2d').drawImage(dec.img, 0, 0, sm.width, sm.height); dec.done();
           var a = aspectOf({ ratio: e.state.ratio, flip: e.state.flip, W: W, H: e.H || dec.img.naturalHeight }), tw = a >= 1 ? 220 : Math.round(220 * a);
           var t = D.develop(sm, sm.width / W, e.state.crop, tw, Math.round(tw / a), e.state.dev, e.state.seed);
-          e.thumb = t.toDataURL('image/jpeg', 0.72); freeCanvas(t); freeCanvas(sm);
+          e.thumb = t.toDataURL('image/jpeg', 0.72); freeCanvas(t); freeCanvas(sm); dbMeta(e);
         } catch (er) { /* the settings are applied; only the thumbnail is stale */ }
         await nextFrame();
       }
@@ -3077,6 +3194,7 @@ button { cursor: pointer; touch-action: manipulation; }
     tilt: { deg: 0, known: false, src: null }, tiltMiss: 0, sensor: { deg: 0, t: 0, asked: false }, ex: null, adv: null,
     last: 0, tick: 0, raf: 0, busy: false, ac: null, ax: null, aw: 144, ah: 180, fw: 0, fh: 0, d: 1, key: '',
     auto: null, motion: null, modelT: 0, noSub: 0, gen: 0, geo: '', kind: null, tapBox: null,
+    look: 'natural', torch: false, torchOk: false, lastBurst: null, as: { okAt: 0, armed: true, last: null },
     /* auto zoom: the part of the frame on show, as a window (left, top, width) in shares of the whole frame; t* is where it is heading */
     az: { w: 1, x0: 0, y0: 0, tw: 1, tx0: 0, ty0: 0, state: 'out', ref: null, since: 0, lostAt: 0, prev: null, badAt: 0, t: 0 }
   };
@@ -3258,6 +3376,7 @@ button { cursor: pointer; touch-action: manipulation; }
     var caps = null, stops = [1, 2, 3];
     try { caps = (L.track && L.track.getCapabilities) ? L.track.getCapabilities() : null; } catch (e) { caps = null; }
     L.native = (caps && caps.zoom && caps.zoom.max > caps.zoom.min) ? { min: caps.zoom.min, max: caps.zoom.max } : null;
+    L.torchOk = !!(caps && caps.torch); L.torch = false; syncCam();
     if (L.native) {
       stops = [];
       if (L.native.min <= 0.5) stops.push(0.5);
@@ -3345,6 +3464,8 @@ button { cursor: pointer; touch-action: manipulation; }
     L.adv = E.advise({ f: L.sub ? toView(L.sub) : null, big: big, custom: L.custom, tilt: L.tilt, ex: L.ex, face: liveFace,
       bc: (L.sub && L.box) ? toView({ x: L.sub.x + (L.box.dx || 0), y: L.sub.y + (L.box.dy || 0) }) : null });
     if (L.az.state === 'in') L.adv.chips.push({ t: 'Auto zoom ' + (1 / L.az.tw).toFixed(1) + '×', s: 'ok' });
+    autoShutter(performance.now());
+    if (CNT.kind === 'auto') L.adv.primary = 'Lined up. Hold still.';
     if (SF.state === 'loading' && !L.sub) L.adv.chips.unshift({ t: 'Loading subject finder', s: 'off' });
     var key = L.adv.primary + '|' + L.adv.chips.map(function (c) { return c.s + c.t; }).join('|');
     if (key !== L.key) {
@@ -3358,7 +3479,7 @@ button { cursor: pointer; touch-action: manipulation; }
     ctx.setTransform(L.d, 0, 0, L.d, 0, 0); ctx.clearRect(0, 0, L.fw, L.fh);
     var vs = L.sub ? toView(L.sub) : null, vb = (L.box && L.sub && L.subSrc !== 'tap') ? toView({ x: L.sub.x + (L.box.dx || 0), y: L.sub.y + (L.box.dy || 0) }) : null;
     drawMarks(ctx, { x: 0, y: 0, w: L.fw, h: L.fh }, {
-      grid: S.prefs.grid, f: vs,
+      guide: S.prefs.guide, f: vs,
       box: vb ? { w: L.box.bw / L.az.w, h: L.box.bh / L.az.w, cx: vb.x, cy: vb.y } : null,
       place: L.adv ? L.adv.place : null, tilt: L.tilt, live: true
     });
@@ -3370,7 +3491,7 @@ button { cursor: pointer; touch-action: manipulation; }
       L.last = ts;
       try { liveAnalyse(); } catch (e) { /* a dropped frame: try the next one */ }
     }
-    azAnimate(ts);
+    azAnimate(ts); countTick();
     drawLive();
   }
 
@@ -3405,16 +3526,64 @@ button { cursor: pointer; touch-action: manipulation; }
   ov.addEventListener('pointerup', ovEnd);
   ov.addEventListener('pointercancel', ovEnd);
 
-  function shoot() {
+  /* ---------- shutter: timer, auto shutter, and the sharpest of a short burst ---------- */
+  var CNT = { until: 0, kind: '', step: 1000 };
+  function countDraw() { var left = String(Math.max(1, Math.ceil((CNT.until - performance.now()) / CNT.step))), el = $('count'); if (el.textContent !== left) el.textContent = left; }
+  function countStart(kind, n, step) { CNT.kind = kind; CNT.step = step; CNT.until = performance.now() + n * step; $('count').hidden = false; countDraw(); }
+  function countStop() { if (!CNT.until) return; CNT.until = 0; CNT.kind = ''; $('count').hidden = true; }
+  function countTick() { if (!CNT.until) return; if (performance.now() >= CNT.until) { countStop(); shoot(); } else countDraw(); }
+  function pressShutter() {
+    if (CNT.until) { countStop(); toast('Cancelled.'); return; }
+    if (S.prefs.timer > 0) countStart('timer', S.prefs.timer, 1000); else shoot();
+  }
+  /* Fires once the coach says lined up (which includes level) and the subject has stopped moving
+     in the frame; counts two first; then waits for the framing to be broken before it will fire again. */
+  function autoShutter(now) {
+    var R = L.as, v = L.sub ? toView(L.sub) : null, moved = (v && R.last) ? Math.hypot(v.x - R.last.x, v.y - R.last.y) : 1;
+    R.last = v;
+    var lined = !!L.adv && L.adv.aligned && !!v;
+    if (!S.prefs.autoShutter || L.busy || S.view !== 'camera') { if (CNT.kind === 'auto') countStop(); R.okAt = 0; return; }
+    if (v && !lined) R.armed = true;          /* the subject is in view but off its mark: the framing has been broken */
+    if (CNT.kind === 'auto') { if (!lined || moved > 0.05) countStop(); return; }
+    if (!lined || moved > 0.02 || L.az.w !== L.az.tw || !R.armed || CNT.until) { R.okAt = 0; return; }
+    if (!R.okAt) { R.okAt = now; return; }
+    if (now - R.okAt >= 600) { R.okAt = 0; R.armed = false; countStart('auto', 2, 650); }
+  }
+  function nextVideoFrame() {
+    return new Promise(function (res) {
+      var done = false, fin = function () { if (!done) { done = true; res(); } };
+      setTimeout(fin, 140);
+      if (vid.requestVideoFrameCallback) { try { vid.requestVideoFrameCallback(fin); } catch (e) { /* the timer covers it */ } }
+      else requestAnimationFrame(function () { requestAnimationFrame(fin); });
+    });
+  }
+  async function shoot() {
     if (!L.on || L.busy || !vid.videoWidth) return;
-    L.busy = true;
+    L.busy = true; countStop();
     try {
       var fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
-      var vw = vid.videoWidth, vh = vid.videoHeight, c = D.makeCanvas(vw, vh);
-      c.getContext('2d').drawImage(vid, 0, 0, vw, vh);
-      var r = liveRect(), a = liveAspect(), sub = null;
+      var vw = vid.videoWidth, vh = vid.videoHeight, r = liveRect(), a = liveAspect(), sub = null, user = L.facing === 'user';
+      var A = L.az, ww = A.w, wcx = A.x0 + ww / 2, wcy = A.y0 + ww / 2;
+      if (user) wcx = 1 - wcx;
+      /* a web page only gets video frames, and any one of them may be smeared by a moving hand:
+         take five in a row and keep the crispest, judged on the part of the frame on show */
+      var px = r.sx + (wcx - ww / 2) * r.sw, py = r.sy + (wcy - ww / 2) * r.sh, pw = ww * r.sw, ph = ww * r.sh, sk = 192 / Math.max(pw, ph);
+      var sc = D.makeCanvas(Math.max(16, pw * sk), Math.max(16, ph * sk)), sx2 = sc.getContext('2d', { willReadFrequently: true });
+      var best = null, bestScore = -1, spare = null, scores = [];
+      for (var i = 0; i < 5; i++) {
+        var c = spare || D.makeCanvas(vw, vh); spare = null;
+        c.getContext('2d').drawImage(vid, 0, 0, vw, vh);
+        sx2.drawImage(c, px, py, pw, ph, 0, 0, sc.width, sc.height);
+        var score = E.sharpness(sx2.getImageData(0, 0, sc.width, sc.height).data, sc.width, sc.height);
+        scores.push(score);
+        if (score > bestScore) { spare = best; best = c; bestScore = score; } else spare = c;
+        if (i < 4) await nextVideoFrame();
+        if (!L.on || vid.videoWidth !== vw) break;
+      }
+      freeCanvas(spare); freeCanvas(sc);
+      L.lastBurst = { n: scores.length, scores: scores, best: scores.indexOf(bestScore) };
       if (L.sub) {
-        var user = L.facing === 'user', dbx = L.sub.x + ((L.box && L.box.dx) || 0), dby = L.sub.y + ((L.box && L.box.dy) || 0);
+        var dbx = L.sub.x + ((L.box && L.box.dx) || 0), dby = L.sub.y + ((L.box && L.box.dy) || 0);
         var sx = user ? 1 - L.sub.x : L.sub.x, bxx = user ? 1 - dbx : dbx;
         sub = {
           x: (r.sx + sx * r.sw) / vw, y: (r.sy + L.sub.y * r.sh) / vh, bx: (r.sx + bxx * r.sw) / vw, by: (r.sy + dby * r.sh) / vh,
@@ -3423,12 +3592,45 @@ button { cursor: pointer; touch-action: manipulation; }
         };
         if (L.kind === 'face' && L.subSrc === 'model') sub.kind = 'face';
       }
-      var A = L.az, wcx = A.x0 + A.w / 2, wcy = A.y0 + A.w / 2;
-      if (L.facing === 'user') wcx = 1 - wcx;
-      loadCapture(c, { ncx: (r.sx + wcx * r.sw) / vw, ncy: (r.sy + wcy * r.sh) / vh, ncw: A.w * r.sw / vw, ratio: L.ratio, flip: a > 1, subject: sub });
+      loadCapture(best, { ncx: (r.sx + wcx * r.sw) / vw, ncy: (r.sy + wcy * r.sh) / vh, ncw: ww * r.sw / vw, ratio: L.ratio, flip: a > 1, subject: sub, look: L.look, burst: scores.length });
     } catch (e) {
       toast('That frame did not save. Try the shutter again.');
     } finally { L.busy = false; }
+  }
+
+  /* the chosen film look, shown on the live view. A browser cannot run the real tone curves on
+     video cheaply, so this is a stand-in built from its contrast, colour and warmth. */
+  function lookStyle(id) {
+    var k = D.look(id);
+    if (k.id === 'natural') return { filter: 'none', tint: 'transparent' };
+    var f = [], c = 1 + (k.contrast || 0) * 0.8, t = k.temp || 0, fade = k.fade || 0, tint = 'transparent';
+    if (k.bw) f.push('grayscale(1)'); else if (k.sat != null && k.sat !== 1) f.push('saturate(' + k.sat.toFixed(2) + ')');
+    if (Math.abs(c - 1) > 0.01) f.push('contrast(' + c.toFixed(2) + ')');
+    if (k.gamma && k.gamma > 1) f.push('brightness(' + (1 - (k.gamma - 1) * 0.6).toFixed(2) + ')');
+    if (!k.bw && Math.abs(t) > 0.02) tint = (t > 0 ? 'rgba(255,150,50,' : 'rgba(60,120,255,') + Math.min(0.22, Math.abs(t) * 0.55).toFixed(3) + ')';
+    else if (fade > 0.01) tint = 'rgba(200,200,200,' + (fade * 0.9).toFixed(3) + ')';
+    return { filter: f.join(' ') || 'none', tint: tint };
+  }
+  function applyLook() {
+    var st = lookStyle(L.look), n = $('lookRow').children;
+    vid.style.filter = st.filter; $('tint').style.background = st.tint;
+    for (var i = 0; i < n.length; i++) n[i].setAttribute('aria-pressed', n[i].getAttribute('data-look') === L.look ? 'true' : 'false');
+    $('bLook').textContent = L.look === 'natural' ? 'Look' : D.look(L.look).name;
+  }
+  function torchSet(on) {
+    if (!L.track || !L.torchOk) return;
+    L.torch = !!on;
+    try { L.track.applyConstraints({ advanced: [{ torch: L.torch }] }).catch(function () { L.torch = false; syncCam(); toast('The torch did not respond.'); }); } catch (e) { L.torch = false; }
+    syncCam();
+  }
+  function syncCam() {
+    var i, n = $('guides').children;
+    for (i = 0; i < n.length; i++) n[i].setAttribute('aria-pressed', n[i].getAttribute('data-guide') === S.prefs.guide ? 'true' : 'false');
+    n = $('timers').children;
+    for (i = 0; i < n.length; i++) n[i].setAttribute('aria-pressed', Number(n[i].getAttribute('data-timer')) === S.prefs.timer ? 'true' : 'false');
+    $('swAuto').checked = !!S.prefs.autoShutter; $('rowTorch').hidden = !L.torchOk; $('swTorch').checked = !!L.torch;
+    var badge = S.prefs.timer ? S.prefs.timer + 's' : (S.prefs.autoShutter ? 'Auto' : '');
+    if (badge) $('bShutter').setAttribute('data-badge', badge); else $('bShutter').removeAttribute('data-badge');
   }
 
   function buildCam() {
@@ -3436,14 +3638,30 @@ button { cursor: pointer; touch-action: manipulation; }
     buildOpts($('zooms'), [1, 2, 3], 1, function (z) { return z + '×'; }, function (z) { L.zoom = z; applyZoom(); });
     $('bStart').addEventListener('click', startCamera);
     $('bNoLive').addEventListener('click', function () { S.liveCapable = false; setAbout(); if (S.photo) setView('editor'); else loadExample(); });
-    $('bShutter').addEventListener('click', shoot);
+    $('bShutter').addEventListener('click', pressShutter);
     $('bFlip').addEventListener('click', function () { L.facing = L.facing === 'user' ? 'environment' : 'user'; L.custom = null; if (L.on || L.wanted) startCamera(); });
-    $('bGrid').addEventListener('click', function () {
-      S.prefs.grid = !S.prefs.grid; savePrefs();
-      this.setAttribute('aria-pressed', S.prefs.grid ? 'true' : 'false'); this.textContent = S.prefs.grid ? 'Grid on' : 'Grid off';
-      requestRender();
+    GUIDES.forEach(function (g) {
+      var b = el('button', 'opt', g[1]); b.type = 'button'; b.setAttribute('data-guide', g[0]);
+      b.addEventListener('click', function () { S.prefs.guide = g[0]; savePrefs(); syncCam(); requestRender(); });
+      $('guides').appendChild(b);
     });
-    $('bGrid').setAttribute('aria-pressed', S.prefs.grid ? 'true' : 'false'); $('bGrid').textContent = S.prefs.grid ? 'Grid on' : 'Grid off';
+    [[0, 'Off'], [3, '3 s'], [10, '10 s']].forEach(function (t) {
+      var b = el('button', 'opt', t[1]); b.type = 'button'; b.setAttribute('data-timer', t[0]);
+      b.addEventListener('click', function () { S.prefs.timer = t[0]; savePrefs(); syncCam(); });
+      $('timers').appendChild(b);
+    });
+    $('swAuto').addEventListener('change', function () { S.prefs.autoShutter = this.checked; L.as.armed = true; savePrefs(); syncCam(); });
+    $('swTorch').addEventListener('change', function () { torchSet(this.checked); });
+    $('bOpts').addEventListener('click', function () { syncCam(); openSheet('shCam'); });
+    D.LOOKS.forEach(function (k) {
+      var b = el('button', 'opt', k.name); b.type = 'button'; b.setAttribute('data-look', k.id);
+      b.addEventListener('click', function () { L.look = k.id; applyLook(); });
+      $('lookRow').appendChild(b);
+    });
+    $('bLook').addEventListener('click', function () {
+      var row = $('lookRow'); row.hidden = !row.hidden; this.setAttribute('aria-pressed', row.hidden ? 'false' : 'true');
+    });
+    applyLook(); syncCam();
     $('bAz').addEventListener('click', function () {
       S.prefs.autoZoom = !S.prefs.autoZoom; savePrefs();
       this.setAttribute('aria-pressed', S.prefs.autoZoom ? 'true' : 'false');
@@ -3541,7 +3759,7 @@ button { cursor: pointer; touch-action: manipulation; }
     for (var j = 0; j < sheets.length; j++) sheets[j].addEventListener('click', function (e) { if (e.target === this || (e.target.closest && e.target.closest('[data-close]'))) closeSheets(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheets(); });
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) { if (L.on) { stopStream(); L.wanted = true; } }
+      if (document.hidden) { rollSync(); if (L.on) { stopStream(); L.wanted = true; } }
       else if (S.view === 'camera' && L.wanted && !L.on) startCamera();
     });
     if (window.ResizeObserver) {
@@ -3587,7 +3805,8 @@ button { cursor: pointer; touch-action: manipulation; }
     }
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { requestRender(); });
     setTimeout(function () { sfLoad(); fdLoad(); }, 500);   /* fetch the models once the page has painted */
-    window.__plumb = { S: S, L: L, E: E, D: D, SF: SF, FD: FD, loadBlob: loadBlob };
+    S.stored = dbLoad();
+    window.__plumb = { S: S, L: L, E: E, D: D, SF: SF, FD: FD, DB: DB, loadBlob: loadBlob };
   }
 
   boot();
