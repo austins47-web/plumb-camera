@@ -418,6 +418,10 @@ button { cursor: pointer; touch-action: manipulation; }
 <div id="shRoll" class="sheet" role="dialog" aria-modal="true" aria-labelledby="hRoll" hidden>
   <div class="sheet-box">
     <div class="sheet-head"><h2 id="hRoll">Roll</h2><button class="btn" type="button" data-close>Close</button></div>
+    <div id="rollTools" class="optrow" hidden>
+      <button id="bSheet" class="btn" type="button">Contact sheet</button>
+      <button id="bAll" class="btn" type="button" hidden>Save all</button>
+    </div>
     <div id="rollGrid" class="rollgrid"></div>
     <p id="rollEmpty" class="fine">Photos you shoot or open land here. They stay until you close this page, so save the ones you want.</p>
   </div>
@@ -459,7 +463,7 @@ button { cursor: pointer; touch-action: manipulation; }
       <div><dt>Frame</dt><dd>The coach finds your subject, levels the horizon and crops so the subject lands on a third, with room in front of a turned face and no head sliced by the edge. Coach's idea steps through other framings. Drag the photo to overrule it, pinch to tighten, tap to mark a different subject.</dd></div>
       <div><dt>Subject finder</dt><dd id="aboutFinder"></dd></div>
       <div><dt>Auto</dt><dd>One press reads the frame and sets the Light sliders: exposure, shadows, highlights, contrast, colour cast and saturation. Where the coach has a face or subject, Auto exposes for it. Press it again to undo.</dd></div>
-      <div><dt>Look, Light, Effects</dt><dd>Eight film looks as starting points, then exposure, colour, grain, halation, vignette and light leaks on top. Blur behind and Subject pop separate the subject from the background; the edge is soft, not cut out. Save your settings as a look of your own. The arrows on the photo undo and redo; hold "Before" to compare.</dd></div>
+      <div><dt>Look, Light, Effects</dt><dd>Eight film looks as starting points, then exposure, colour, grain, halation, vignette and light leaks on top. Blur behind and Subject pop separate the subject from the background; the edge is soft, not cut out. Sharpen and Denoise help frames from the live camera, which are softer and grainier than stills. Save your settings as a look of your own. The arrows on the photo undo and redo; hold "Before" to compare.</dd></div>
       <div><dt>Finish</dt><dd>A border and a camera-back date stamp. The stamp uses the date the photo was taken when the file carries one.</dd></div>
       <div><dt id="aboutLiveT">Live viewfinder</dt><dd id="aboutLive"></dd></div>
       <div><dt>Limits</dt><dd>A web page cannot shoot RAW or set shutter and ISO. Saved photos are JPEGs: up to 3264 pixels on the long edge, or about 16 megapixels with Full size on.</dd></div>
@@ -1235,7 +1239,7 @@ button { cursor: pointer; touch-action: manipulation; }
 
   D.defaults = function (lookId) {
     var L = D.look(lookId);
-    return { look: L.id, strength: 1, ev: 0, contrast: 0, hl: 0, sh: 0, blacks: 0, whites: 0, temp: 0, tint: 0, sat: 0, fade: 0, grain: L.grain || 0, hal: L.hal || 0, vig: L.vig || 0, leak: 0, bgblur: 0, pop: 0 };
+    return { look: L.id, strength: 1, ev: 0, contrast: 0, hl: 0, sh: 0, blacks: 0, whites: 0, temp: 0, tint: 0, sat: 0, fade: 0, grain: L.grain || 0, hal: L.hal || 0, vig: L.vig || 0, leak: 0, bgblur: 0, pop: 0, sharp: 0, denoise: 0 };
   };
 
   function lift(x, s) {
@@ -1519,6 +1523,47 @@ button { cursor: pointer; touch-action: manipulation; }
     }
   };
 
+  /* ---- fine detail: denoise before the tone curve, sharpen after it ----
+     Both look one step to each side; the step grows with the picture's width, so a full-size
+     export gets the same visible effect as the preview. */
+  D.detailStep = function (w) { return Math.max(1, Math.round(w / 1100)); };
+  function lumaOf(data, n) { var Y = new Float32Array(n); for (var i = 0, p = 0; i < n; i++, p += 4) Y[i] = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2]; return Y; }
+  /* Smooths each pixel with the neighbours that are about as bright as it is, so grain goes and edges stay. */
+  D.denoise = function (data, w, h, amt, step) {
+    if (!(amt > 0.005)) return;
+    var n = w * h, src = new Uint8ClampedArray(data), Y = lumaOf(src, n), T = 5 + 24 * amt, mix = Math.min(1, 0.45 + 0.6 * amt), s = step || 1;
+    for (var y = 0; y < h; y++) {
+      var ya = y >= s ? y - s : y, yb = y + s < h ? y + s : y;
+      for (var x = 0; x < w; x++) {
+        var xa = x >= s ? x - s : x, xb = x + s < w ? x + s : x, i = y * w + x, y0 = Y[i], r = 0, g = 0, b = 0, c = 0;
+        for (var k = 0; k < 9; k++) {
+          var q = (k < 3 ? ya : (k < 6 ? y : yb)) * w + (k % 3 === 0 ? xa : (k % 3 === 1 ? x : xb)), d = Y[q] - y0;
+          if (d < T && d > -T) { var q4 = q * 4; r += src[q4]; g += src[q4 + 1]; b += src[q4 + 2]; c++; }
+        }
+        var p = i * 4;
+        data[p] = src[p] + (r / c - src[p]) * mix; data[p + 1] = src[p + 1] + (g / c - src[p + 1]) * mix; data[p + 2] = src[p + 2] + (b / c - src[p + 2]) * mix;
+      }
+    }
+  };
+  /* Unsharp mask on brightness only, so colours do not fringe; the faintest differences are left alone. */
+  D.sharpen = function (data, w, h, amt, step) {
+    if (!(amt > 0.005)) return;
+    var n = w * h, Y = lumaOf(data, n), B = new Float32Array(Y), t = new Float32Array(n), x, y, i, k = 1.3 * amt;
+    /* a soft copy, from two passes of a small blur at one and two steps: video frames are soft over a few pixels, not one */
+    for (var pass = 0; pass < 2; pass++) {
+      var s = (step || 1) * (pass + 1);
+      for (y = 0; y < h; y++) for (x = 0, i = y * w; x < w; x++, i++) t[i] = (B[y * w + (x >= s ? x - s : x)] + 2 * B[i] + B[y * w + (x + s < w ? x + s : x)]) / 4;
+      for (y = 0; y < h; y++) { var ya = (y >= s ? y - s : y) * w, yb = (y + s < h ? y + s : y) * w; for (x = 0, i = y * w; x < w; x++, i++) B[i] = (t[ya + x] + 2 * t[i] + t[yb + x]) / 4; }
+    }
+    for (i = 0; i < n; i++) {
+      var d = Y[i] - B[i], a = d < 0 ? -d : d;
+      if (a <= 0.8) continue;
+      d = (d < 0 ? -(a - 0.8) : a - 0.8) * k;
+      var p = i * 4; data[p] += d; data[p + 1] += d; data[p + 2] += d;
+    }
+  };
+  D.details = function (dev) { return dev.sharp > 0.005 || dev.denoise > 0.005; };
+
   /* ---- subject and background apart: blur or darken what is behind the subject ----
      ctx holds the sharp picture; drawMask(ctx2) paints the subject's mask (its alpha) at the same
      size. Blur is done by shrinking and enlarging in halving steps, which every browser can do. */
@@ -1554,6 +1599,7 @@ button { cursor: pointer; touch-action: manipulation; }
     drop(bg); drop(fg);
   };
   D.separates = function (dev) { return dev.bgblur > 0.005 || dev.pop > 0.005; };
+  D.BAND = 2e6;   /* pixels developed at a time in a full-size export */
 
   /* Full develop in one call (export and thumbnails). sep = { mask: canvas, q: its scale against
      the master } when the background is to be blurred or darkened. Tone is applied in bands so a
@@ -1563,12 +1609,19 @@ button { cursor: pointer; touch-action: manipulation; }
     D.drawCrop(ctx, src, q, crop, c.width, c.height);
     if (!raw) {
       if (sep && sep.mask && D.separates(dev)) D.separate(ctx, c.width, c.height, function (fx) { D.drawCrop(fx, sep.mask, sep.q, crop, c.width, c.height); }, dev.bgblur, dev.pop);
-      var lu = D.buildLUTs(dev), band = Math.max(16, Math.floor(2e6 / c.width));
+      var lu = D.buildLUTs(dev), band = Math.max(16, Math.floor(D.BAND / c.width)), fine = D.details(dev), st = D.detailStep(c.width), pad = fine ? 5 * st : 0;
+      /* bands overlap by a few rows where detail work needs neighbours; each row is read untouched and written once */
+      var done = [];
       for (var y = 0; y < c.height; y += band) {
-        var bh = Math.min(band, c.height - y), im = ctx.getImageData(0, y, c.width, bh);
+        var bh = Math.min(band, c.height - y), top = Math.max(0, y - pad), bot = Math.min(c.height, y + bh + pad), im = ctx.getImageData(0, top, c.width, bot - top);
+        if (fine) D.denoise(im.data, c.width, bot - top, dev.denoise, st);
         D.apply(im.data, lu);
-        ctx.putImageData(im, 0, y);
+        if (fine) D.sharpen(im.data, c.width, bot - top, dev.sharp, st);
+        done.push([im, top, y, bh]);
+        if (!fine) { ctx.putImageData(im, 0, y); done.pop(); }
+        else if (done.length > 1) { var d0 = done.shift(); ctx.putImageData(d0[0], 0, d0[1], 0, d0[2] - d0[1], c.width, d0[3]); }
       }
+      while (done.length) { var d1 = done.shift(); ctx.putImageData(d1[0], 0, d1[1], 0, d1[2] - d1[1], c.width, d1[3]); }
       D.effects(ctx, c.width, c.height, dev, seed);
     }
     return c;
@@ -2426,6 +2479,8 @@ button { cursor: pointer; touch-action: manipulation; }
     $('rollEmpty').textContent = S.roll.length
       ? (DB.ok ? 'Kept on this device, with your edits, until you remove them. Save the ones you want in Photos.' : 'These stay until you close this page, so save the ones you want.')
       : (DB.ok ? 'Photos you shoot or open land here and are kept on this device until you remove them.' : 'Photos you shoot or open land here. They stay until you close this page, so save the ones you want.');
+    $('rollTools').hidden = !S.roll.some(function (e) { return e.state && e.blob; });
+    $('bAll').hidden = !canShareFiles();
     openSheet('shRoll');
   }
   function rollRemove(rid) {
@@ -2644,7 +2699,12 @@ button { cursor: pointer; touch-action: manipulation; }
       S.cache = { key: key, cv: c, ctx: x, base: x.getImageData(0, 0, c.width, c.height), raw: raw };
     }
     var C = S.cache, im = new ImageData(new Uint8ClampedArray((S.compare && C.raw ? C.raw : C.base).data), C.cv.width, C.cv.height);
-    if (!S.compare) D.apply(im.data, D.buildLUTs(p.dev));
+    if (!S.compare) {
+      var fine = D.details(p.dev), stp = D.detailStep(C.cv.width);
+      if (fine) D.denoise(im.data, C.cv.width, C.cv.height, p.dev.denoise, stp);
+      D.apply(im.data, D.buildLUTs(p.dev));
+      if (fine) D.sharpen(im.data, C.cv.width, C.cv.height, p.dev.sharp, stp);
+    }
     C.ctx.putImageData(im, 0, 0);
     if (!S.compare) D.effects(C.ctx, C.cv.width, C.cv.height, p.dev, p.seed);
     var fin = S.compare ? C.cv : D.compose(C.cv, p.fin, metaOf(p));
@@ -2872,6 +2932,8 @@ button { cursor: pointer; touch-action: manipulation; }
     devSlider(li, 'slTint', 'Tint', 'tint', -100, 100, 100);
     devSlider(li, 'slSat', 'Saturation', 'sat', -100, 100, 100);
     devSlider(li, 'slFade', 'Fade', 'fade', 0, 100, 100, pct);
+    devSlider(li, 'slSharp', 'Sharpen', 'sharp', 0, 100, 100, pct);
+    devSlider(li, 'slDenoise', 'Denoise', 'denoise', 0, 100, 100, pct);
     var fx = $('fxSliders');
     devSlider(fx, 'slGrain', 'Grain', 'grain', 0, 100, 100, pct);
     devSlider(fx, 'slHal', 'Halation', 'hal', 0, 100, 100, pct);
@@ -3120,11 +3182,14 @@ button { cursor: pointer; touch-action: manipulation; }
   function setExpButtons(ready) {
     var top = !S.framed, canShare = false; S.expFile = null;
     if (ready && top && navigator.canShare && window.File) {
-      try { var f = new File([S.exp.blob], S.exp.name, { type: 'image/jpeg' }); canShare = navigator.canShare({ files: [f] }); if (canShare) S.expFile = f; } catch (e) { canShare = false; }
+      try { var fl = S.exp.files || [new File([S.exp.blob], S.exp.name, { type: 'image/jpeg' })]; canShare = navigator.canShare({ files: fl }); if (canShare) S.expFile = fl; } catch (e) { canShare = false; }
     }
-    $('bDevice').hidden = !(ready && S.caps.downloads);
-    $('bShare').hidden = !(ready && !S.caps.downloads && canShare);
-    var a = $('aDown'), showA = ready && !S.caps.downloads && top;
+    var multi = !!(ready && S.exp.files);
+    $('bDevice').hidden = !(ready && S.caps.downloads && !multi);
+    $('bShare').hidden = !(ready && canShare && (multi || !S.caps.downloads));
+    $('bShare').textContent = multi ? 'Share or save all ' + S.exp.files.length : 'Share or save';
+    $('expHint').textContent = multi ? 'In the share sheet, Save ' + S.exp.files.length + ' Images puts them all in Photos.' : 'You can also press and hold the photo and choose Save to Photos.';
+    var a = $('aDown'), showA = ready && !S.caps.downloads && top && !multi;
     a.hidden = !showA;
     if (showA) { a.href = S.exp.url; a.download = S.exp.name; } else { a.removeAttribute('href'); }
   }
@@ -3171,6 +3236,84 @@ button { cursor: pointer; touch-action: manipulation; }
       bz.textContent = 'The photo did not develop. Close this and try again.';
     }
   }
+  /* put a finished picture (or a set of them) in the save sheet */
+  function showExp(blob, name, w, h, what, files) {
+    if (S.exp && S.exp.url) URL.revokeObjectURL(S.exp.url);
+    S.exp = { blob: blob, url: URL.createObjectURL(blob), name: name, w: w, h: h, files: files || null };
+    var img = $('expImg'), mb = (files ? files.reduce(function (t, f) { return t + f.size; }, 0) : blob.size) / 1048576;
+    img.src = S.exp.url; img.hidden = false; $('expBusy').hidden = true;
+    $('expMeta').textContent = what + ' · ' + (mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(mb * 1024) + ' KB') + ' · JPEG';
+    setExpButtons(true); openSheet('shExp');
+  }
+  /* a photo from the roll, developed as it was left, up to maxEdge on its long side */
+  async function developEntry(e, maxEdge) {
+    var dec = await decodeImage(e.blob);
+    try {
+      var st = e.state, W = e.W || dec.img.naturalWidth, H = e.H || dec.img.naturalHeight, a = aspectOf({ ratio: st.ratio, flip: st.flip, W: W, H: H });
+      var cw = st.crop.cw, k = Math.min(1, maxEdge / Math.max(cw, cw / a)), ow = Math.max(16, Math.round(cw * k)), oh = Math.max(16, Math.round(ow / a));
+      var dev = Object.assign(D.defaults('natural'), st.dev), c = D.develop(dec.img, dec.img.naturalWidth / W, st.crop, ow, oh, dev, st.seed);
+      var fin = D.compose(c, st.fin || { frame: 'none', stamp: false }, { date: st.date || new Date(), look: D.look(dev.look).name, exif: null, dims: ow + ' × ' + oh });
+      if (fin !== c) freeCanvas(c);
+      return fin;
+    } finally { dec.done(); }
+  }
+  function rollReady() { rollSync(); return S.roll.filter(function (e) { return e.state && e.blob; }).reverse(); }   /* oldest first */
+  function stamp(d) { return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds()); }
+  /* The whole roll as one picture: strips of film, three frames across, numbered in order. */
+  async function contactSheet() {
+    var list = rollReady(); if (!list.length) return;
+    closeSheets(); busy(true, 'Printing the contact sheet');
+    try {
+      var cols = Math.min(3, list.length), cell = 380, gap = 14, pad = 34, band = cell + 76, rows = Math.ceil(list.length / cols);
+      var Wd = pad * 2 + cols * cell + (cols - 1) * gap, Hd = 78 + rows * (band + 16) + 22, c = D.makeCanvas(Wd, Hd), x = c.getContext('2d'), now = new Date();
+      x.fillStyle = '#0D0D0C'; x.fillRect(0, 0, Wd, Hd);
+      x.fillStyle = '#D9D7CF'; x.textBaseline = 'middle'; x.font = '700 26px "Barlow Condensed", "Arial Narrow", sans-serif';
+      x.fillText('P L U M B', pad, 40);
+      x.font = '500 19px "Barlow Condensed", "Arial Narrow", sans-serif'; x.textAlign = 'right';
+      x.fillText(D.dateText(now) + '  ·  ' + list.length + (list.length === 1 ? ' frame' : ' frames'), Wd - pad, 40); x.textAlign = 'left';
+      for (var i = 0; i < list.length; i++) {
+        var r = Math.floor(i / cols), col = i % cols, y0 = 78 + r * (band + 16);
+        if (col === 0) {
+          x.fillStyle = '#1B1B19'; x.fillRect(0, y0, Wd, band);
+          x.fillStyle = '#0D0D0C';
+          for (var hx = 14; hx < Wd - 20; hx += 38) { x.fillRect(hx, y0 + 9, 20, 13); x.fillRect(hx, y0 + band - 22, 20, 13); }   /* perforations */
+        }
+        busy(true, 'Printing frame ' + (i + 1) + ' of ' + list.length);
+        var cx = pad + col * (cell + gap), cy = y0 + 32;
+        try {
+          var fin = await developEntry(list[i], cell), k = Math.min(cell / fin.width, cell / fin.height), dw = fin.width * k, dh = fin.height * k;
+          x.imageSmoothingQuality = 'high'; x.drawImage(fin, cx + (cell - dw) / 2, cy + (cell - dh) / 2, dw, dh); freeCanvas(fin);
+        } catch (er) { x.fillStyle = '#2A2A27'; x.fillRect(cx, cy, cell, cell); }
+        x.fillStyle = '#FF8A3C'; x.font = '600 17px "Barlow Condensed", "Arial Narrow", sans-serif';
+        x.fillText((i + 1 < 10 ? '0' : '') + (i + 1) + 'A', cx + 2, y0 + band - 34);
+        await nextFrame();
+      }
+      var blob = await canvasBlob(c, 'image/jpeg', 0.9); freeCanvas(c);
+      showExp(blob, 'plumb-contact-' + stamp(now) + '.jpg', Wd, Hd, 'Contact sheet · ' + list.length + (list.length === 1 ? ' frame' : ' frames') + ' · ' + Wd + ' × ' + Hd + ' px');
+    } catch (e) { toast('The contact sheet did not print. Try again.'); }
+    finally { busy(false); }
+  }
+  function canShareFiles() { return !S.framed && !!navigator.share && !!navigator.canShare && !!window.File; }
+  /* Develop every photo on the roll and hand them to the share sheet together. */
+  async function saveAll() {
+    var list = rollReady().slice(-30); if (!list.length) return;
+    closeSheets(); busy(true, 'Developing ' + list.length + (list.length === 1 ? ' photo' : ' photos'));
+    try {
+      var files = [], now = new Date(), w0 = 0, h0 = 0;
+      for (var i = 0; i < list.length; i++) {
+        busy(true, 'Developing ' + (i + 1) + ' of ' + list.length);
+        var fin = await developEntry(list[i], 3264), bl = await canvasBlob(fin, 'image/jpeg', 0.92);
+        if (!i) { w0 = fin.width; h0 = fin.height; }
+        freeCanvas(fin);
+        files.push(new File([bl], 'plumb-' + stamp(now) + '-' + (i + 1 < 10 ? '0' : '') + (i + 1) + '.jpg', { type: 'image/jpeg' }));
+        await nextFrame();
+      }
+      showExp(files[0], files[0].name, w0, h0, files.length + (files.length === 1 ? ' photo' : ' photos') + ' ready', files);
+      if ($('bShare').hidden) toast('This browser cannot share several photos at once. Save them one by one.', 5200);
+    } catch (e) { toast('The photos did not all develop. Try again, or save them one by one.'); }
+    finally { busy(false); }
+  }
+
   function saveToDevice() {
     var dl = S.caps.downloads; if (!dl || !S.exp) return;
     dl.save({ filename: S.exp.name, data: S.exp.blob }).then(function () { toast('Saved.'); }).catch(function (e) {
@@ -3184,7 +3327,7 @@ button { cursor: pointer; touch-action: manipulation; }
   }
   function shareOut() {
     if (!S.expFile) return;
-    try { navigator.share({ files: [S.expFile] }).catch(function () { /* closed the share sheet */ }); } catch (e) { toast('Sharing is not available here. Use Download.'); }
+    try { navigator.share({ files: S.expFile }).catch(function () { /* closed the share sheet */ }); } catch (e) { toast('Sharing is not available here. Use Download.'); }
   }
 
   /* ---------- live camera ---------- */
@@ -3734,6 +3877,8 @@ button { cursor: pointer; touch-action: manipulation; }
     function picked() { var f = this.files && this.files[0]; this.value = ''; if (f) loadBlob(f); }
     $('pickCam').addEventListener('change', picked); $('pickLib').addEventListener('change', picked);
     $('bRoll').addEventListener('click', openRoll);
+    $('bSheet').addEventListener('click', contactSheet);
+    $('bAll').addEventListener('click', saveAll);
     $('bSave').addEventListener('click', openExport);
     $('bAuto').addEventListener('click', toggleAuto);
     $('bUndo').addEventListener('click', function () { histGo(-1); });
