@@ -1,0 +1,38 @@
+# The Xcode project is generated from this file on the build machine (XcodeGen), so no .xcodeproj is kept in the repository.
+name: Plumb
+options:
+  bundleIdPrefix: com.austins47
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+targets:
+  Plumb:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Assets.xcassets
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Plumb
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSCameraUsageDescription: Plumb shows the camera so it can coach your framing and take photos.
+        NSPhotoLibraryAddUsageDescription: Plumb saves the photos you take to your library.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.austins47.plumb
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

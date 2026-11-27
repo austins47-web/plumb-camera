@@ -1,0 +1,95 @@
+name: iOS build
+
+# Builds the native app on a GitHub Mac whenever anything under ios/ changes, publishes the
+# unsigned IPA as a release (AltStore signs it on install), and writes the build log to the
+# "ci" branch so compile errors can be read without opening the Actions page.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          xcodebuild -version | tee "$RUNNER_TEMP/xcode.txt"
+          brew install xcodegen
+
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build
+        id: build
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Plumb.xcodeproj -scheme Plumb -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Package the IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Plumb.app Payload/
+          zip -qry Plumb.ipa Payload
+          ls -la Plumb.ipa
+
+      - name: Publish the IPA as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "native-${{ github.run_number }}" ios/Plumb.ipa \
+            --title "Plumb native, build ${{ github.run_number }}" \
+            --notes "Unsigned build of the native app for sideloading with AltStore. Commit ${{ github.sha }}."
+
+      - name: Write the build log to the ci branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          cd "$RUNNER_TEMP"
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git clone --quiet --depth 1 --branch ci "$REMOTE" ci 2>/dev/null; then
+            cd ci
+          else
+            mkdir ci && cd ci && git init --quiet && git checkout --quiet -b ci && git remote add origin "$REMOTE"
+          fi
+          {
+            echo "run: ${GITHUB_RUN_NUMBER}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "status: ${JOB_STATUS}"
+            echo "when: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            cat "$RUNNER_TEMP/xcode.txt" 2>/dev/null || true
+          } > status.txt
+          if [ -f "$RUNNER_TEMP/build.log" ]; then
+            grep -E "error:|warning: |BUILD (SUCCEEDED|FAILED)|^\*\* " "$RUNNER_TEMP/build.log" | sort -u | tail -200 > errors.txt || true
+            tail -c 40000 "$RUNNER_TEMP/build.log" > tail.txt || true
+          else
+            echo "no build log: the build step did not run" > errors.txt
+            : > tail.txt
+          fi
+          git config user.name "plumb-ci"
+          git config user.email "plumb-ci@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "build ${GITHUB_RUN_NUMBER}: ${JOB_STATUS}"
+          git push --quiet origin ci
