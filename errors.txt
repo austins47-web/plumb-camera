@@ -1,6 +1,3 @@
 == build
 ** BUILD SUCCEEDED **
-2026-11-27 23:59:24.497 appintentsmetadataprocessor[2124:10094] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
-== device
-** BUILD SUCCEEDED **
-2026-11-28 00:08:05.692 appintentsmetadataprocessor[16964:52169] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+2026-11-28 00:34:23.591 appintentsmetadataprocessor[4686:17485] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
