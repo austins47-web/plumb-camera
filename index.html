@@ -457,18 +457,22 @@ button { cursor: pointer; touch-action: manipulation; }
         <button id="bDumpEdit" class="btn" type="button">Edit</button>
       </div>
       <p id="dumpWhy" class="fine" aria-live="polite"></p>
+      <div class="optrow dumpgo">
+        <button id="bDumpSave" class="btn accent" type="button">Save the set</button>
+        <button id="bDumpMix" class="btn" type="button">Try another mix</button>
+      </div>
       <span class="lab" id="dnLab">How many</span>
       <div class="optrow" id="dumpCount" role="group" aria-labelledby="dnLab"></div>
       <span class="lab" id="drLab">Shape</span>
       <div class="optrow" id="dumpRatio" role="group" aria-labelledby="drLab"></div>
+      <span class="lab" id="deLab">Editing</span>
+      <div class="optrow" id="dumpTouch" role="group" aria-labelledby="deLab"></div>
       <span class="lab" id="dlLab">Look for the whole set</span>
       <div class="optrow" id="dumpLook" role="group" aria-labelledby="dlLab"></div>
       <div class="optrow dumpgo">
-        <button id="bDumpSave" class="btn accent" type="button">Save the set</button>
-        <button id="bDumpMix" class="btn" type="button">Try another mix</button>
         <button id="bDumpNew" class="btn" type="button">Other photos</button>
       </div>
-      <p class="fine">Every photo is cropped to the same shape, since a carousel shows them all at the shape of the first, and given Auto light plus the look you choose so the set sits together. The files are numbered and saved in order: select them in that order when you post.</p>
+      <p class="fine">The opener is the strongest photo and the second is a second hook, since a carousel someone scrolled past can come back opened on its second slide. After that each photo is as unlike its neighbour as it can be, the looser ones fall towards the end, and it closes on a scene. Every photo is cropped to one shape because a carousel shows them all at the shape of the first. Light editing evens the photos out without making them look worked on.</p>
     </div>
   </div>
 </div>
@@ -481,6 +485,7 @@ button { cursor: pointer; touch-action: manipulation; }
     <div class="exprow">
       <button id="bDevice" class="btn accent" type="button" hidden>Save to device</button>
       <button id="bShare" class="btn accent" type="button" hidden>Share or save</button>
+      <button id="bInsta" class="btn" type="button" hidden>Open Instagram</button>
       <a id="aDown" class="btn" hidden>Download</a>
     </div>
     <p id="expHint" class="fine">You can also press and hold the photo and choose Save to Photos.</p>
@@ -1330,12 +1335,19 @@ button { cursor: pointer; touch-action: manipulation; }
     return !!close && h <= 16 && g < 0.14;
   };
 
-  /* how alike two photos feel, 0 to 1, for spreading a set out */
+  /* How alike two photos feel, 0 to 1, for spreading a set out: the same picture, the same kind of shot,
+     and the same occasion (taken within half an hour) each count. Colour counts least, since a set that
+     shares a palette sits together and that is no fault. */
   DP.alike = function (a, b) {
     var h = 1 - Math.min(1, DP.hamming(a.hash, b.hash) / 28), g = 1 - Math.min(1, DP.gridGap(a.grid, b.grid) / 0.3);
-    var k = DP.kind(a) === DP.kind(b) ? 1 : 0, near = (a.t && b.t) ? Math.max(0, 1 - Math.abs(a.t - b.t) / 120000) : 0;
-    return 0.3 * h + 0.35 * g + 0.25 * k + 0.1 * near;
+    var k = DP.kind(a) === DP.kind(b) ? 1 : 0, near = (a.t && b.t) ? Math.max(0, 1 - Math.abs(a.t - b.t) / 1800000) : 0;
+    return 0.3 * h + 0.15 * g + 0.25 * k + 0.3 * near;
   };
+  function isPeople(k) { return k === 'portrait' || k === 'person' || k === 'group'; }
+
+  /* How many to show when the choice is left open. Seven to ten is where guides and engagement studies
+     agree, and a set should leave the weaker half of a small batch out. */
+  DP.howMany = function (good) { return Math.max(Math.min(5, good), Math.min(10, Math.round(good * 0.6))); };
 
   function median(v) { var s = v.slice().sort(function (a, b) { return a - b; }); return s.length ? s[Math.floor(s.length / 2)] : 0; }
   function rng(seed) { var s = (seed >>> 0) || 1; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -1351,7 +1363,9 @@ button { cursor: pointer; touch-action: manipulation; }
       var q = 0.45 * sharp + 0.25 * expo + 0.2 * subj + 0.1 * r.colour;
       /* soft only counts against a batch that is itself reasonably crisp */
       var soft = med >= 10 && rel < 0.22, blown = expo < 0.2;
-      return { id: r.id, kind: k, q: q, dud: soft || blown, why: soft ? 'blurry' : (blown ? 'badly exposed' : ''), hero: q + 0.18 * people + 0.08 * r.colour };
+      /* the opener has to stop the scroll: crisp, well lit, a person if there is one, one person best of all */
+      var hero = q + 0.18 * people + (k === 'portrait' ? 0.05 : 0) + 0.08 * r.colour - (rel < 0.7 ? 0.25 : 0) - (expo < 0.6 ? 0.15 : 0);
+      return { id: r.id, kind: k, q: q, rel: rel, dud: soft || blown, why: soft ? 'blurry' : (blown ? 'badly exposed' : ''), hero: hero, colour: r.colour };
     });
   };
 
@@ -1380,6 +1394,7 @@ button { cursor: pointer; touch-action: manipulation; }
     });
     var good = pool.filter(function (id) { return !g[id].dud; }), duds = pool.filter(function (id) { return g[id].dud; });
     duds.forEach(function (id) { left[id] = g[id].why; });
+    if (!n) n = DP.howMany(good.length || pool.length);   /* left open */
     n = Math.max(1, Math.min(n, pool.length));
     var cand = good.slice();
     if (cand.length < n) duds.sort(function (a, b) { return g[b].q - g[a].q; }).slice(0, n - cand.length).forEach(function (id) { cand.push(id); delete left[id]; });
@@ -1390,38 +1405,50 @@ button { cursor: pointer; touch-action: manipulation; }
     var chosen = [], rest = cand.slice();
     rest.sort(function (a, b) { return (g[b].hero + jit[b]) - (g[a].hero + jit[a]); });
     chosen.push(rest.shift());
-    var count = {};
+    var count = {}, crowd = isPeople(g[chosen[0]].kind) ? 1 : 0;
     count[g[chosen[0]].kind] = 1;
     while (chosen.length < n && rest.length) {
       var bestId = null, bestV = -1e9;
       rest.forEach(function (id) {
         var most = 0;
         chosen.forEach(function (c) { var a = DP.alike(by[id], by[c]); if (a > most) most = a; });
-        var v = g[id].q + jit[id] - 0.55 * most - 0.5 * (count[g[id].kind] || 0) / n;
+        /* no more than about half the set should be people: mix in places, food and details */
+        var v = g[id].q + jit[id] - 0.55 * most - 0.5 * (count[g[id].kind] || 0) / n - (isPeople(g[id].kind) && crowd >= Math.ceil(n / 2) ? 0.3 : 0);
         if (v > bestV) { bestV = v; bestId = id; }
       });
       chosen.push(bestId); rest.splice(rest.indexOf(bestId), 1);
       count[g[bestId].kind] = (count[g[bestId].kind] || 0) + 1;
+      if (isPeople(g[bestId].kind)) crowd++;
     }
     rest.forEach(function (id) { if (!left[id]) left[id] = 'not needed'; });
 
     return { order: DP.sequence(chosen, by, g), spare: rest.sort(function (a, b) { return g[b].q - g[a].q; }), groups: groups, left: left, grades: g };
   };
 
-  /* Opener first, a wide or quiet shot to close on, and in between each photo as unlike its neighbour as it can be. */
+  /* The order, not by date.
+     1: the opener, the strongest photo.
+     2: a second hook, strong and unlike the first, because a carousel someone scrolled past can come back opened on its second slide.
+     last: something to end on, a wide scene or the best photo still unplaced, as a reward for swiping through.
+     between: each photo as unlike the one before it as it can be, with the more polished ones earlier, so the looser, more candid shots land towards the end. */
   DP.sequence = function (ids, by, g) {
     if (ids.length <= 2) return ids.slice();
-    var first = ids[0], rest = ids.slice(1), close = null, cv = -1e9;
+    var first = ids[0], rest = ids.slice(1), second = null, sv = -1e9, close = null, cv = -1e9;
+    rest.forEach(function (id) {
+      var v = g[id].q + 0.1 * (g[id].colour || 0) - 0.5 * DP.alike(by[id], by[first]) - (g[id].rel < 0.7 ? 0.2 : 0);
+      if (v > sv) { sv = v; second = id; }
+    });
+    rest.splice(rest.indexOf(second), 1);
+    if (!rest.length) return [first, second];
     rest.forEach(function (id) {
       var k = g[id].kind, v = g[id].q + (k === 'scene' ? 0.3 : k === 'night' ? 0.2 : k === 'detail' ? 0.05 : 0) - 0.3 * DP.alike(by[id], by[first]);
       if (v > cv) { cv = v; close = id; }
     });
     rest.splice(rest.indexOf(close), 1);
-    var out = [first], prev = first;
+    var out = [first, second], prev = second;
     while (rest.length) {
       var best = null, bv = -1e9;
       rest.forEach(function (id) {
-        var v = -DP.alike(by[id], by[prev]) + 0.25 * g[id].q - (rest.length === 1 ? 0.5 * DP.alike(by[id], by[close]) : 0);
+        var v = -DP.alike(by[id], by[prev]) + 0.3 * g[id].q - (rest.length === 1 ? 0.5 * DP.alike(by[id], by[close]) : 0);
         if (v > bv) { bv = v; best = id; }
       });
       out.push(best); rest.splice(rest.indexOf(best), 1); prev = best;
@@ -2180,6 +2207,7 @@ button { cursor: pointer; touch-action: manipulation; }
       if (RATIO_KEYS.indexOf(p.ratio) >= 0) S.prefs.ratio = p.ratio;
       if (typeof p.frame === 'string' && D.FRAMES.some(function (f) { return f.id === p.frame; })) S.prefs.frame = p.frame;
       S.prefs.stamp = !!p.stamp; S.prefs.guide = GUIDES.some(function (g) { return g[0] === p.guide; }) ? p.guide : (p.grid === false ? 'off' : 'thirds');
+      if (p.dump && typeof p.dump === 'object') S.prefs.dump = { n: p.dump.n, ratio: p.dump.ratio, edit: p.dump.edit, look: p.dump.look };
       S.prefs.timer = (p.timer === 3 || p.timer === 10) ? p.timer : 0; S.prefs.autoShutter = !!p.autoShutter; S.prefs.size = p.size === 'full' ? 'full' : 'std'; S.prefs.autoZoom = p.autoZoom !== false;
     } catch (e) { /* storage is a convenience only */ }
   }
@@ -2537,9 +2565,10 @@ button { cursor: pointer; touch-action: manipulation; }
 
   /* a batch the app has gathered, handed straight to the photo dump */
   function nativeDump(urls) {
-    return Promise.all((urls || []).map(function (u, i) {
+    return Promise.all((urls || []).map(function (it, i) {
+      var u = typeof it === 'string' ? it : it.u, t = (it && it.t) || 0;
       return fetch(u).then(function (r) { if (!r.ok) throw new Error('fetch'); return r.blob(); })
-        .then(function (b) { return new File([b], 'photo-' + pad2(i + 1) + '.jpg', { type: 'image/jpeg', lastModified: Date.now() + i * 60000 }); });
+        .then(function (b) { return new File([b], 'photo-' + pad2(i + 1) + '.jpg', { type: 'image/jpeg', lastModified: t || (Date.now() + i * 3600000) }); });
     })).then(function (files) { return dumpStart(files); }).catch(function () { toast('Those photos did not come across. Try again.'); });
   }
 
@@ -3439,11 +3468,12 @@ button { cursor: pointer; touch-action: manipulation; }
       try { var fl = S.exp.files || [new File([S.exp.blob], S.exp.name, { type: 'image/jpeg' })]; canShare = navigator.canShare({ files: fl }); if (canShare) S.expFile = fl; } catch (e) { canShare = false; }
     }
     var multi = !!(ready && S.exp.files);
+    $('bInsta').hidden = true;
     $('bDevice').hidden = !(ready && S.caps.downloads && (!multi || S.native));
     $('bDevice').textContent = S.native ? (multi ? 'Save all ' + S.exp.files.length + ' to Photos' : 'Save to Photos') : 'Save to device';
     $('bShare').hidden = !(ready && canShare && (multi || !S.caps.downloads)) || S.native;
     $('bShare').textContent = multi ? 'Share or save all ' + S.exp.files.length : 'Share or save';
-    $('expHint').textContent = S.native ? 'Saved photos go to your Photos library.' : multi ? 'In the share sheet, Save ' + S.exp.files.length + ' Images puts them all in Photos.' : 'You can also press and hold the photo and choose Save to Photos.';
+    $('expHint').textContent = S.native ? (multi ? 'They are saved so that the set sits at the top of your recents, in order.' : 'Saved photos go to your Photos library.') : multi ? 'In the share sheet, Save ' + S.exp.files.length + ' Images puts them all in Photos.' : 'You can also press and hold the photo and choose Save to Photos.';
     var a = $('aDown'), showA = ready && !S.caps.downloads && top && !multi;
     a.hidden = !showA;
     if (showA) { a.href = S.exp.url; a.download = S.exp.name; } else { a.removeAttribute('href'); }
@@ -3573,8 +3603,8 @@ button { cursor: pointer; touch-action: manipulation; }
      A batch from the library goes in; a set for one carousel comes out: repeats folded into their best
      take, duds left out, a mix of kinds, every photo cropped to one shape and evened out with Auto and a
      shared look, in an order that opens strong. All of it is worked out on this device. */
-  var DUMP = { recs: [], by: {}, order: [], spare: [], left: {}, groups: {}, grades: {}, n: 10, ratio: '4:5', look: 'natural', seed: 1, sel: -1, busy: false, token: 0, total: 0, done: 0, failed: 0 };
-  var DUMP_MAX = 120, DUMP_EDGE = 768, DUMP_COUNTS = [5, 8, 10, 12, 15, 20], DUMP_RATIOS = ['4:5', '3:4', '1:1'];
+  var DUMP = { recs: [], by: {}, order: [], spare: [], left: {}, groups: {}, grades: {}, n: 0, ratio: '4:5', look: 'natural', edit: 'light', seed: 1, sel: -1, busy: false, token: 0, total: 0, done: 0, failed: 0 };
+  var DUMP_MAX = 120, DUMP_EDGE = 768, DUMP_COUNTS = [0, 5, 8, 10, 15, 20], DUMP_RATIOS = ['4:5', '3:4', '1:1'], DUMP_EDITS = ['none', 'light', 'full'], DUMP_EDIT_NAME = { none: 'As shot', light: 'Light', full: 'Full' }, DUMP_EDIT_K = { none: 0, light: 0.5, full: 1 };
   var DUMP_KIND = { portrait: 'a portrait', person: 'a person', group: 'a group', detail: 'a detail', scene: 'a scene', night: 'a night shot' };
 
   /* look at one photo: where its subject is, and the numbers the choice is made from */
@@ -3637,7 +3667,7 @@ button { cursor: pointer; touch-action: manipulation; }
   }
 
   function dumpPick() {
-    var r = E.dump.curate(DUMP.recs, Math.min(DUMP.n, DUMP.recs.length), DUMP.seed);
+    var r = E.dump.curate(DUMP.recs, DUMP.n ? Math.min(DUMP.n, DUMP.recs.length) : 0, DUMP.seed);   /* 0 leaves the number to the batch */
     var duds = Object.keys(r.left).filter(function (id) { return r.left[id] !== 'repeat' && r.left[id] !== 'not needed'; }).map(function (id) { return DUMP.by[id].id; });
     DUMP.order = r.order; DUMP.spare = r.spare.concat(duds); DUMP.left = r.left; DUMP.groups = r.groups; DUMP.grades = r.grades; DUMP.sel = -1;
     dumpSync();
@@ -3645,7 +3675,7 @@ button { cursor: pointer; touch-action: manipulation; }
 
   /* crop to the set's shape and even out the light; done again whenever the shape or the look changes */
   function dumpDress(r) {
-    var key = DUMP.ratio + '|' + DUMP.look; if (r.key === key) return;
+    var key = DUMP.ratio + '|' + DUMP.look + '|' + DUMP.edit; if (r.key === key) return;
     var p = r.p;
     p.ratio = DUMP.ratio; p.flip = false;
     applyCoach(p, { keepNote: true });
@@ -3654,9 +3684,11 @@ button { cursor: pointer; touch-action: manipulation; }
     D.drawCrop(x, p.prev, p.q, p.crop, c.width, c.height);
     var base = D.defaults(DUMP.look), res = D.autoTone(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { sub: autoSubject(p) });
     freeCanvas(c);
+    /* a dump should not look worked on: Light goes half way to what Auto would do, As shot leaves the light alone */
+    var k = DUMP_EDIT_K[DUMP.edit];
     p.autoPrev = {};
-    D.LIGHT_KEYS.forEach(function (k2) { p.autoPrev[k2] = base[k2]; base[k2] = res.dev[k2]; });
-    p.dev = base; p.auto = true;
+    D.LIGHT_KEYS.forEach(function (k2) { p.autoPrev[k2] = base[k2]; base[k2] = base[k2] + (res.dev[k2] - base[k2]) * k; });
+    p.dev = base; p.auto = k > 0; if (!p.auto) p.autoPrev = null;
     r.key = key; r.thumb = null; r.state = null;   /* a change to the whole set replaces an edit made to one photo */
   }
   function dumpThumb(r) {
@@ -3704,7 +3736,7 @@ button { cursor: pointer; touch-action: manipulation; }
       $('dumpWhy').textContent = 'Photo ' + (s + 1) + (gk ? ', ' + DUMP_KIND[gk.kind] : '') + '. ' + (takes ? 'Swap brings in another take of the same moment (' + takes + ' more).' : DUMP.spare.length ? 'Swap brings in the next best of the ' + DUMP.spare.length + ' not used.' : 'Every other photo is already in the set.');
     }
     $('bDumpSave').textContent = S.native ? 'Save all ' + n + ' to Photos' : 'Save the set of ' + n;
-    var marks = [['dumpCount', DUMP_COUNTS, DUMP.n], ['dumpRatio', DUMP_RATIOS, DUMP.ratio], ['dumpLook', D.LOOKS.map(function (l) { return l.id; }), DUMP.look]];
+    var marks = [['dumpCount', DUMP_COUNTS, DUMP.n], ['dumpRatio', DUMP_RATIOS, DUMP.ratio], ['dumpTouch', DUMP_EDITS, DUMP.edit], ['dumpLook', D.LOOKS.map(function (l) { return l.id; }), DUMP.look]];
     marks.forEach(function (m) { var kids = $(m[0]).children; for (i = 0; i < kids.length; i++) kids[i].setAttribute('aria-pressed', m[1][i] === m[2] ? 'true' : 'false'); });
   }
 
@@ -3739,7 +3771,7 @@ button { cursor: pointer; touch-action: manipulation; }
     else {
       p2 = await loadBlob(r.file); if (!p2) return;
       p2.ratio = DUMP.ratio; p2.flip = false; applyCoach(p2);
-      p2.dev = Object.assign({}, r.p.dev); p2.auto = true; p2.autoPrev = Object.assign({}, r.p.autoPrev);
+      p2.dev = Object.assign({}, r.p.dev); p2.auto = !!r.p.auto; p2.autoPrev = r.p.autoPrev ? Object.assign({}, r.p.autoPrev) : null;
       r.rid = p2.rid;
     }
     if (!p2) return;
@@ -3778,9 +3810,17 @@ button { cursor: pointer; touch-action: manipulation; }
     finally { busy(false); }
   }
   function buildDump() {
-    buildOpts($('dumpCount'), DUMP_COUNTS, DUMP.n, function (k) { return String(k); }, function (k) { DUMP.n = k; dumpPick(); });
-    buildOpts($('dumpRatio'), DUMP_RATIOS, DUMP.ratio, function (k) { return k; }, function (k) { DUMP.ratio = k; dumpSync(); });
-    buildOpts($('dumpLook'), D.LOOKS.map(function (l) { return l.id; }), DUMP.look, function (k) { return D.look(k).name; }, function (k) { DUMP.look = k; dumpSync(); });
+    /* the choices are remembered, so the next dump starts the way the last one was left */
+    var pd = S.prefs.dump || {};
+    if (DUMP_COUNTS.indexOf(pd.n) >= 0) DUMP.n = pd.n;
+    if (DUMP_RATIOS.indexOf(pd.ratio) >= 0) DUMP.ratio = pd.ratio;
+    if (DUMP_EDITS.indexOf(pd.edit) >= 0) DUMP.edit = pd.edit;
+    if (typeof pd.look === 'string' && D.LOOKS.some(function (l) { return l.id === pd.look; })) DUMP.look = pd.look;
+    function keep() { S.prefs.dump = { n: DUMP.n, ratio: DUMP.ratio, edit: DUMP.edit, look: DUMP.look }; savePrefs(); }
+    buildOpts($('dumpCount'), DUMP_COUNTS, DUMP.n, function (k) { return k ? String(k) : 'Auto'; }, function (k) { DUMP.n = k; keep(); dumpPick(); });
+    buildOpts($('dumpRatio'), DUMP_RATIOS, DUMP.ratio, function (k) { return k; }, function (k) { DUMP.ratio = k; keep(); dumpSync(); });
+    buildOpts($('dumpTouch'), DUMP_EDITS, DUMP.edit, function (k) { return DUMP_EDIT_NAME[k]; }, function (k) { DUMP.edit = k; keep(); dumpSync(); });
+    buildOpts($('dumpLook'), D.LOOKS.map(function (l) { return l.id; }), DUMP.look, function (k) { return D.look(k).name; }, function (k) { DUMP.look = k; keep(); dumpSync(); });
     function pick() { toast('Select every photo you might want. The more you give it, the better the set.', 4200); $('pickLib').click(); }
     $('bDump').addEventListener('click', function () { if (DUMP.recs.length || DUMP.busy) dumpOpen(); else { closeSheets(); openSheet('shDump'); dumpSync(); } });
     $('bDumpPick').addEventListener('click', pick); $('bDumpNew').addEventListener('click', pick);
@@ -3793,10 +3833,13 @@ button { cursor: pointer; touch-action: manipulation; }
   function saveToDevice() {
     var dl = S.caps.downloads; if (!dl || !S.exp) return;
     if (S.native) {
-      var list = S.exp.files || [new File([S.exp.blob], S.exp.name, { type: 'image/jpeg' })], n = list.length, btn = $('bDevice');
+      var list = S.exp.files ? S.exp.files.slice().reverse() : [new File([S.exp.blob], S.exp.name, { type: 'image/jpeg' })], n = list.length, btn = $('bDevice');
       btn.disabled = true;
       list.reduce(function (line, f) { return line.then(function () { return nativeSave(f, f.name); }); }, Promise.resolve())
-        .then(function () { toast(n === 1 ? 'Saved to Photos.' : 'Saved ' + n + ' photos to Photos.'); })
+        .then(function () {
+          toast(n === 1 ? 'Saved to Photos.' : 'Saved ' + n + ' photos to Photos.');
+          if (n > 1) { $('bInsta').hidden = false; $('expHint').textContent = 'They are at the top of your recents, in order. In Instagram, start a post, choose Select multiple, and tap them left to right.'; }
+        })
         .catch(function () { toast('That did not save. Allow Photos for Plumb in Settings, then try again.', 5200); })
         .then(function () { btn.disabled = false; });
       return;
@@ -4385,6 +4428,7 @@ button { cursor: pointer; touch-action: manipulation; }
     });
     $('bAbout').addEventListener('click', function () { openSheet('shAbout'); });
     $('bDevice').addEventListener('click', saveToDevice);
+    $('bInsta').addEventListener('click', function () { nativeSend({ type: 'instagram' }).catch(function () { toast('Instagram did not open. Open it from your home screen.'); }); });
     $('bShare').addEventListener('click', shareOut);
     var tabs = document.querySelectorAll('.tab');
     for (var i = 0; i < tabs.length; i++) tabs[i].addEventListener('click', function () { setTab(this.getAttribute('data-tab')); });

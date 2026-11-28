@@ -1,7 +1,9 @@
 import ImageIO
 import Photos
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import WebKit
 
 /// The editor is the same page as the web version, shipped inside the app and shown in a web view,
@@ -10,6 +12,8 @@ import WebKit
 final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     /// Photos taken since the editor last had them.
     @Published var waiting = 0
+    /// While a picked batch is being read for a photo dump, how far it has got. Empty when idle.
+    @Published var gathering = ""
     /// The page asked to go back to the camera.
     var onCamera: (() -> Void)?
     /// In the demo scene only: what happened to the last save, so it can be seen in a screenshot.
@@ -65,12 +69,12 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
     }
 
     /// An upright JPEG no longer than the editor can use on its long side. The full-size original is already in Photos.
-    private static func editingCopy(of data: Data) -> URL? {
+    private static func editingCopy(of data: Data, maxEdge: Int = 4608) -> URL? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 4608,
+            kCGImageSourceThumbnailMaxPixelSize: maxEdge,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
               let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.92) else { return nil }
@@ -108,6 +112,60 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
     func openDump() {
         open()
         run("(function () { var b = document.getElementById('bDump'); if (b) { b.click(); } })(); true;")
+    }
+
+    /// When a photo says it was taken, in milliseconds, or 0. Photos taken seconds apart are likely the same moment.
+    private static func takenAt(_ data: Data) -> Double {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any],
+              let exif = props[kCGImagePropertyExifDictionary as String] as? [String: Any],
+              let text = exif[kCGImagePropertyExifDateTimeOriginal as String] as? String else { return 0 }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        guard let date = format.date(from: text) else { return 0 }
+        return (date.timeIntervalSince1970 * 1000).rounded()
+    }
+
+    /// A batch picked from the library for a photo dump. Each photo is read and copied at a working size,
+    /// one at a time so memory stays level, then the whole batch goes to the page together.
+    func gather(_ results: [PHPickerResult], done: @escaping (Bool) -> Void) {
+        let total = results.count
+        let type = UTType.image.identifier
+        final class Batch { var items: [[String: Any]] = [] }
+        let batch = Batch()
+        func step(_ i: Int) {
+            if i >= total {
+                gathering = ""
+                if batch.items.isEmpty {
+                    done(false)
+                } else {
+                    if let json = try? JSONSerialization.data(withJSONObject: batch.items), let text = String(data: json, encoding: .utf8) {
+                        open()
+                        run("window.__plumbNative.dump(" + text + "); true;")
+                    }
+                    done(true)
+                }
+                return
+            }
+            gathering = "Getting photo \(i + 1) of \(total)"
+            let provider = results[i].itemProvider
+            guard provider.hasItemConformingToTypeIdentifier(type) else { step(i + 1); return }
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+                let file = data.flatMap { Editor.editingCopy(of: $0, maxEdge: 3072) }
+                let taken = data.map { Editor.takenAt($0) } ?? 0
+                DispatchQueue.main.async {
+                    if let f = file {
+                        self.counter += 1
+                        let path = "native/photo/\(self.counter).jpg"
+                        self.photos[path] = f
+                        batch.items.append(["u": path, "t": taken])
+                    }
+                    step(i + 1)
+                }
+            }
+        }
+        step(0)
     }
 
     /// Demo scene only: hand a batch of pictures straight to the photo dump.
@@ -195,6 +253,13 @@ final class Editor: NSObject, ObservableObject, WKURLSchemeHandler, WKScriptMess
         case "camera":
             replyHandler(true, nil)
             onCamera?()
+        case "instagram":
+            replyHandler(true, nil)
+            if let app = URL(string: "instagram://app") {
+                UIApplication.shared.open(app, options: [:]) { ok in
+                    if !ok, let web = URL(string: "https://www.instagram.com/") { UIApplication.shared.open(web, options: [:], completionHandler: nil) }
+                }
+            }
         case "save":
             guard let text = body["data"] as? String, let data = Data(base64Encoded: text) else {
                 replyHandler(nil, "bad data")

@@ -149,6 +149,7 @@ struct OptionsSheet: View {
     @ObservedObject var coach: CoachEngine
     @ObservedObject var cam: Camera
     var onDump: () -> Void = {}
+    var version = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -181,7 +182,7 @@ struct OptionsSheet: View {
                 Section {
                     Button("Photo dump") { onDump() }
                 } footer: {
-                    Text("Pick a batch of photos from your library and get a set that is ready to post: repeats and duds out, one shape, even light, in order.")
+                    Text("Pick a batch of photos from your library and get a set that is ready to post: repeats and duds out, one shape, even light, in order.\n\nPlumb " + version)
                 }
             }
             .navigationTitle("Options")
@@ -202,6 +203,7 @@ struct CameraScreen: View {
     @StateObject private var coach = CoachEngine()
     @StateObject private var editor = Editor()
     @State private var showEditor = false
+    @State private var showPicker = false
     @Environment(\.scenePhase) private var phase
     @State private var showOptions = UserDefaults.standard.bool(forKey: "demoSheet")
 
@@ -226,6 +228,20 @@ struct CameraScreen: View {
                 zoomRow
                 bottomRow
                 Spacer(minLength: 0)
+            }
+        }
+        .overlay {
+            if !editor.gathering.isEmpty {
+                ZStack {
+                    Color.black.opacity(0.72).ignoresSafeArea()
+                    VStack(spacing: 14) {
+                        ProgressView().tint(.white)
+                        Text(editor.gathering)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                }
+                .accessibilityElement(children: .combine)
             }
         }
         .onAppear {
@@ -306,11 +322,8 @@ struct CameraScreen: View {
             OptionsSheet(coach: coach, cam: cam, onDump: {
                 // One screen has to finish leaving before the next can arrive.
                 showOptions = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    editor.openDump()
-                    showEditor = true
-                }
-            })
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showPicker = true }
+            }, version: version)
                 .presentationDetents([.medium, .large])
         }
     }
@@ -321,12 +334,31 @@ struct CameraScreen: View {
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.white)
             Spacer()
-            Text(version)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(.white.opacity(0.6))
+            Button(action: { showPicker = true }) {
+                Text("PHOTO DUMP")
+                    .font(.system(size: 13, weight: .bold))
+                    .kerning(0.6)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Color.white.opacity(0.14))
+                    .clipShape(Capsule())
+            }
+            .accessibilityLabel("Photo dump: pick a batch of photos from your library")
+            .sheet(isPresented: $showPicker) {
+                BatchPicker { results in
+                    showPicker = false
+                    if results.isEmpty { return }
+                    editor.gather(results) { ok in
+                        // Let the picker finish leaving before the editor arrives.
+                        if ok { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showEditor = true } }
+                    }
+                }
+                .ignoresSafeArea()
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.top, 6)
+        .padding(.top, 2)
     }
 
     private var viewfinder: some View {
