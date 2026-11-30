@@ -1,8 +1,10 @@
 coach tests: 89 passed, 0 failed
-library check: 300 photos, fingerprint of 768
-  face: 4 photos, too few to check
-  person: 4 photos, too few to check
-  animal: 14 photos (typical size 0.56, off-centre 0.05, height 0.54); 14 asked, 64% had enough similar photos (about 9 each; 6th most similar of the kind 0.63)
-      size error, similar photos against one-size: x1.28 vs x1.28   off-centre: 0.052 vs 0.038   height: 0.067 vs 0.067
-  object: 252 photos (typical size 0.59, off-centre 0.04, height 0.51); 252 asked, 81% had enough similar photos (about 27 each; 6th most similar of the kind 0.66)
-      size error, similar photos against one-size: x1.21 vs x1.34   off-centre: 0.025 vs 0.027   height: 0.057 vs 0.062
+library check: 10340 photos, fingerprint of 768
+  face: 408 photos (typical size 0.10, off-centre 0.04, height 0.41); 408 asked, 84% had enough similar photos (about 21 each; 6th most similar of the kind 0.69)
+      size error, similar photos against one-size: x1.33 vs x1.71   off-centre: 0.022 vs 0.026   height: 0.067 vs 0.074
+  person: 309 photos (typical size 0.20, off-centre 0.05, height 0.45); 309 asked, 74% had enough similar photos (about 12 each; 6th most similar of the kind 0.72)
+      size error, similar photos against one-size: x1.28 vs x1.33   off-centre: 0.029 vs 0.036   height: 0.080 vs 0.091
+  animal: 545 photos (typical size 0.47, off-centre 0.06, height 0.56); 273 asked, 95% had enough similar photos (about 34 each; 6th most similar of the kind 0.78)
+      size error, similar photos against one-size: x1.18 vs x1.29   off-centre: 0.038 vs 0.038   height: 0.058 vs 0.064
+  object: 8477 photos (typical size 0.54, off-centre 0.04, height 0.51); 257 asked, 99% had enough similar photos (about 38 each; 6th most similar of the kind 0.77)
+      size error, similar photos against one-size: x1.22 vs x1.40   off-centre: 0.028 vs 0.028   height: 0.060 vs 0.077
