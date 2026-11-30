@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.5.0"
+    MARKETING_VERSION: "0.6.0"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGNING_ALLOWED: "NO"
@@ -22,6 +22,10 @@ targets:
       - Assets.xcassets
       # The editor's page and models, put together by the build from the repository's web app.
       - path: web
+        type: folder
+        buildPhase: resources
+      # Measurements of well-made photos that the coach compares a live view against (built by the Reference library workflow).
+      - path: Library
         type: folder
         buildPhase: resources
     info:

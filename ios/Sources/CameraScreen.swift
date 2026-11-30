@@ -86,6 +86,12 @@ struct CoachOverlay: View {
                 let r = min(max(max(s.box.width * w, s.box.height * h) * 0.5, 22), 84)
                 Corners(rect: CGRect(x: s.box.minX * w, y: s.box.minY * h, width: s.box.width * w, height: s.box.height * h))
                     .stroke(tint.opacity(0.75), lineWidth: 1.5)
+                if let ghost = advice.ghost, !ok, advice.state != .cut {
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 2, dash: [7, 6]))
+                        .frame(width: max(8, ghost.width * w), height: max(8, ghost.height * h))
+                        .position(x: ghost.midX * w, y: ghost.midY * h)
+                }
                 if let t = advice.target, !ok {
                     let q = CGPoint(x: t.x * w, y: t.y * h)
                     Path { path in
@@ -148,7 +154,9 @@ struct Chip: View {
 struct OptionsSheet: View {
     @ObservedObject var coach: CoachEngine
     @ObservedObject var cam: Camera
+    @ObservedObject var taste: Taste
     var onDump: () -> Void = {}
+    var onTeach: () -> Void = {}
     var version = ""
     @Environment(\.dismiss) private var dismiss
 
@@ -179,6 +187,15 @@ struct OptionsSheet: View {
                 } footer: {
                     Text("Auto zoom closes in once the subject is locked, and backs off if it nears the edge. Auto shutter takes the photo when the subject is lined up and the phone is still.")
                 }
+                Section("The ideal shot") {
+                    Button("Teach it with your photos") { onTeach() }
+                    if taste.ownCount > 0 {
+                        Button("Forget my \(taste.ownCount) photos", role: .destructive) { taste.forget() }
+                    }
+                    Text("The coach compares what you are shooting with \(taste.builtInCount) well-made photos and aims for the framing the most similar ones use: how large the subject is and where it sits. Pick photos you are proud of and it leans on those most. They are measured on this phone and only the measurements are kept. Upright photos only for now.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
                 Section {
                     Button("Photo dump") { onDump() }
                 } footer: {
@@ -204,6 +221,7 @@ struct CameraScreen: View {
     @StateObject private var editor = Editor()
     @State private var showEditor = false
     @State private var showPicker = false
+    @State private var pickingToTeach = false
     @Environment(\.scenePhase) private var phase
     @State private var showOptions = UserDefaults.standard.bool(forKey: "demoSheet")
 
@@ -212,6 +230,8 @@ struct CameraScreen: View {
         let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         return "native \(v) (\(b))"
     }
+
+    @State private var learningText = ""
 
     private var zoomText: String {
         let z = cam.zoomShown
@@ -231,12 +251,12 @@ struct CameraScreen: View {
             }
         }
         .overlay {
-            if !editor.gathering.isEmpty {
+            if !editor.gathering.isEmpty || !learningText.isEmpty {
                 ZStack {
                     Color.black.opacity(0.72).ignoresSafeArea()
                     VStack(spacing: 14) {
                         ProgressView().tint(.white)
-                        Text(editor.gathering)
+                        Text(editor.gathering.isEmpty ? learningText : editor.gathering)
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundColor(.white)
                     }
@@ -299,6 +319,7 @@ struct CameraScreen: View {
                 coach.stop()
             }
         }
+        .onReceive(cam.taste.$learning) { learningText = $0 }
         .onChange(of: showEditor) { on in
             // The camera rests while the editor is up.
             if on {
@@ -319,10 +340,19 @@ struct CameraScreen: View {
             }
         }
         .sheet(isPresented: $showOptions) {
-            OptionsSheet(coach: coach, cam: cam, onDump: {
+            OptionsSheet(coach: coach, cam: cam, taste: cam.taste, onDump: {
                 // One screen has to finish leaving before the next can arrive.
                 showOptions = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showPicker = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    pickingToTeach = false
+                    showPicker = true
+                }
+            }, onTeach: {
+                showOptions = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    pickingToTeach = true
+                    showPicker = true
+                }
             }, version: version)
                 .presentationDetents([.medium, .large])
         }
@@ -334,7 +364,10 @@ struct CameraScreen: View {
                 .font(.system(size: 20, weight: .bold))
                 .foregroundColor(.white)
             Spacer()
-            Button(action: { showPicker = true }) {
+            Button(action: {
+                pickingToTeach = false
+                showPicker = true
+            }) {
                 Text("PHOTO DUMP")
                     .font(.system(size: 13, weight: .bold))
                     .kerning(0.6)
@@ -349,6 +382,12 @@ struct CameraScreen: View {
                 BatchPicker { results in
                     showPicker = false
                     if results.isEmpty { return }
+                    if pickingToTeach {
+                        cam.taste.learn(results) { learned, skipped in
+                            cam.status = "Learned from \(learned) of your photos" + (skipped > 0 ? ", passed over \(skipped) that are not upright" : "")
+                        }
+                        return
+                    }
                     editor.gather(results) { ok in
                         // Let the picker finish leaving before the editor arrives.
                         if ok { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { showEditor = true } }
@@ -420,7 +459,8 @@ struct CameraScreen: View {
                     Chip(text: s.kind.label)
                 }
                 if !coach.advice.place.isEmpty {
-                    Chip(text: coach.advice.place, tint: coach.advice.aligned ? Theme.ok : (coach.advice.state == .cut ? Theme.warn : .white))
+                    Chip(text: coach.advice.place + ((coach.plan?.own ?? 0) > 0 ? ", \(coach.plan?.own ?? 0) yours" : ""),
+                         tint: coach.advice.aligned ? Theme.ok : (coach.advice.state == .cut ? Theme.warn : .white))
                 }
             }
             if coach.showLevel, let t = coach.tiltDeg {
@@ -448,7 +488,7 @@ struct CameraScreen: View {
                 .foregroundColor(coach.advice.aligned ? Theme.ok : .white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(cam.denied ? "" : cam.status)
+            Text(cam.denied ? "" : (cam.status.isEmpty ? coach.tip : cam.status))
                 .font(.system(size: 13, weight: .medium))
                 .foregroundColor(.white.opacity(0.7))
                 .lineLimit(1)

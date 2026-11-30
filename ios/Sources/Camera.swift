@@ -29,6 +29,9 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
 
     let session = AVCaptureSession()
     let analyzer = Analyzer()
+    /// The reference photos a frame is compared against.
+    let taste = Taste()
+    private var lastScene: CFTimeInterval = 0
     /// Called on the main thread with what was found in the latest frame.
     var onDetections: ((Detections) -> Void)?
     /// Called with each photo as it is taken, so the editor can have it.
@@ -191,6 +194,13 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
         guard now - lastAnalysis >= 0.08, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastAnalysis = now
         var found = analyzer.analyze(buffer: buffer)
+        if now - lastScene >= 1.0 {
+            lastScene = now
+            if let scene = analyzer.describe(buffer: buffer) {
+                found.similar = taste.nearest(scene.print)
+                found.scenes = scene.labels.map { $0.name }
+            }
+        }
         if let d = device {
             found.zoom = d.videoZoomFactor
             found.ramping = d.isRampingVideoZoom
@@ -343,7 +353,10 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
                     if ok {
                         self.saved += 1
                         self.lastThumb = thumb
-                        self.status = size.isEmpty ? "Saved to Photos" : "Saved to Photos: " + size
+                        let text = size.isEmpty ? "Saved to Photos" : "Saved to Photos: " + size
+                        self.status = text
+                        // the line under the advice goes back to the coach's tips after a moment
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if self.status == text { self.status = "" } }
                     } else {
                         self.status = "That photo did not save."
                     }
@@ -380,7 +393,17 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
         videoQueue.async {
             let made = DemoScene.render(scene: scene, zoom: z)
             var found = Detections()
-            if let cg = made.image.cgImage { found = self.analyzer.analyze(image: cg) }
+            if let cg = made.image.cgImage {
+                found = self.analyzer.analyze(image: cg)
+                let now = CACurrentMediaTime()
+                if now - self.lastScene >= 1.0 {
+                    self.lastScene = now
+                    if let scene = self.analyzer.describe(image: cg) {
+                        found.similar = self.taste.nearest(scene.print)
+                        found.scenes = scene.labels.map { $0.name }
+                    }
+                }
+            }
             if let f = made.face { found.faces = [f] }
             found.zoom = z
             found.ramping = moving

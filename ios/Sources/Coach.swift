@@ -47,6 +47,9 @@ struct Detections {
     var ramping = false
     /// How following the tapped subject went on this frame. Shown only in the demo scene.
     var note = ""
+    /// About once a second: the well-made photos most like this frame, and what Vision calls the scene.
+    var similar: [Neighbour]?
+    var scenes: [String]?
 }
 
 struct Subject: Equatable {
@@ -64,13 +67,15 @@ struct Subject: Equatable {
 }
 
 struct Advice: Equatable {
-    enum State { case none, move, aligned, cut, big }
+    enum State { case none, move, aligned, cut, big, size }
 
     var state: State = .none
     var primary = "Tap your subject"
     var place = ""
     var target: CGPoint?
     var anchor: CGPoint?
+    /// Where the subject's box should end up, and how large: the frame to fit it into.
+    var ghost: CGRect?
 
     var aligned: Bool { state == .aligned }
 }
@@ -265,14 +270,86 @@ enum Coach {
         return adv
     }
 
+    // MARK: the ideal shot
+
+    /// Coaching towards the framing that photos like this one use: how large the subject should be, then where it sits.
+    /// `zoomIn` and `zoomOut` say whether auto zoom is on and still has room that way; if it has, size is its job.
+    static func guide(_ s: Subject, ideal: IdealShot, guide: GuideKind, wasAligned: Bool, zoomIn: Bool, zoomOut: Bool) -> Advice {
+        // an explicit centre or diagonal guide is the user's own rule for where things go
+        if guide == .centre || guide == .diagonal {
+            return place(s, guide: guide, wasAligned: wasAligned)
+        }
+        var adv = Advice()
+        let now = max(Ideal.size(of: s), 0.001)
+        let ratio = ideal.size / now
+        let anchor = s.anchor, target = ideal.anchor
+        adv.anchor = anchor
+        adv.target = target
+        // the subject's box as it would be at the ideal size, with its anchor on the mark
+        let fx = s.box.width > 0 ? (anchor.x - s.box.minX) / s.box.width : 0.5, fy = s.box.height > 0 ? (anchor.y - s.box.minY) / s.box.height : 0.5
+        let gw = s.box.width * ratio, gh = s.box.height * ratio
+        adv.ghost = CGRect(x: target.x - fx * gw, y: target.y - fy * gh, width: gw, height: gh)
+        let basis = ideal.count > 0 ? "Like \(ideal.count) photos" : "Usual framing"
+
+        let cut = cutEdges(s)
+        if cut.count >= 2 || (!cut.isEmpty && ratio < 0.85) {
+            adv.state = .cut
+            adv.place = "Cut off"
+            adv.primary = zoomOut ? "Hold on, backing off" : "Step back or zoom out"
+            return adv
+        }
+        if cut.count == 1 {
+            adv.state = .cut
+            adv.place = "Cut off"
+            switch cut[0] {
+            case "left": adv.primary = "Pan left"
+            case "right": adv.primary = "Pan right"
+            case "top": adv.primary = "Tilt up"
+            default: adv.primary = "Tilt down"
+            }
+            return adv
+        }
+        adv.place = basis
+        if ratio >= 1.3, !zoomIn {
+            adv.state = .size
+            adv.primary = "Move closer"
+            return adv
+        }
+        if ratio <= 0.77, !zoomOut {
+            adv.state = .size
+            adv.primary = "Step back"
+            return adv
+        }
+        let dx = target.x - anchor.x
+        let dy = (target.y - anchor.y) * 4 / 3
+        if dist(target, anchor) <= (wasAligned ? hold : tol) {
+            adv.state = .aligned
+            adv.primary = "Lined up. Shoot."
+            return adv
+        }
+        var words: [String] = []
+        let t = tol * 0.6
+        if dx > t { words.append("pan left") } else if dx < -t { words.append("pan right") }
+        if dy > t { words.append("tilt up") } else if dy < -t { words.append("tilt down") }
+        let text = words.isEmpty ? "hold steady" : words.joined(separator: " and ")
+        adv.state = .move
+        adv.primary = text.prefix(1).uppercased() + text.dropFirst()
+        return adv
+    }
+
     // MARK: auto zoom
 
     /// How much to zoom from where the lens is now: above 1 closes in, below 1 backs off.
     /// Zoom works about the middle of the frame, so a subject off to one side limits how far it can go.
-    static func zoomRatio(_ s: Subject, margin: CGFloat = 0.05) -> CGFloat {
+    /// `want` is the size the subject should be; without it the usual head-and-shoulders or half-frame is used.
+    static func zoomRatio(_ s: Subject, want: CGFloat? = nil, margin: CGFloat = 0.05) -> CGFloat {
         let size = max(s.frameBox.width, s.frameBox.height)
         guard size > 0.01 else { return 1 }
         var r = (s.kind == .face ? 0.62 : 0.5) / size
+        if let w = want {
+            let now = Ideal.size(of: s)
+            if now > 0.005 { r = w / now }
+        }
         func limit(_ lo: CGFloat, _ hi: CGFloat) {
             if lo < 0.5 { r = min(r, (0.5 - margin) / (0.5 - lo)) }
             if hi > 0.5 { r = min(r, (0.5 - margin) / (hi - 0.5)) }
@@ -329,16 +406,16 @@ struct AutoZoom {
 
     /// The zoom to move to, or nil to stay put. `current` is where the lens is heading now.
     mutating func step(now: TimeInterval, subject: Subject?, frameZoom: CGFloat, ramping: Bool,
-                       current: CGFloat, base: CGFloat, cap: CGFloat) -> CGFloat? {
+                       current: CGFloat, base: CGFloat, cap: CGFloat, want: CGFloat? = nil) -> CGFloat? {
         if ramping {
             quietUntil = max(quietUntil, now + 0.25)
             return nil
         }
         guard now >= quietUntil, let s = subject, frameZoom > 0, current > 0 else { return nil }
-        let want = min(max(frameZoom * Coach.zoomRatio(s), base), max(base, cap))
-        let rel = want / current
+        let to = min(max(frameZoom * Coach.zoomRatio(s, want: want), base), max(base, cap))
+        let rel = to / current
         guard rel >= 1.12 || rel <= 0.88 else { return nil }
         quietUntil = now + 0.4
-        return want
+        return to
     }
 }

@@ -184,6 +184,86 @@ do {
     check(az.step(now: 3, subject: nil, frameZoom: 1, ramping: false, current: 2, base: 1, cap: 4.5) == nil, "no subject, no move")
 }
 
+// The ideal shot: conventions, similar photos, coaching towards them
+do {
+    // conventions snap a face to the nearest standard framing
+    let headAndShoulders = Coach.faceSubject(box(0.42, 0.3, 0.16, 0.22), bodies: [])
+    var c = Ideal.convention(for: headAndShoulders)
+    check(near(c.size, 0.20) && near(c.anchor.x, 0.5) && c.count == 0, "a face near head-and-shoulders size is tidied to that framing, centred: \(c.size)")
+    let far = Coach.faceSubject(box(0.2, 0.3, 0.06, 0.08), bodies: [])
+    c = Ideal.convention(for: far)
+    check(near(c.size, 0.075) && near(c.anchor.x, 1.0 / 3), "a small face is a full-length shot and may sit on a third: \(c.size) at \(c.anchor.x)")
+    let small = Coach.plain(.object, box(0.45, 0.45, 0.1, 0.1))
+    check(Ideal.convention(for: small).size >= 0.33, "a tiny object should be larger")
+    check(near(Ideal.size(of: small), 0.1) && near(Ideal.size(of: far), 0.08), "size is the height of a face and the root of the area of anything else")
+
+    // too few similar photos, or the wrong kind, changes nothing
+    func ref(_ kind: UInt8, _ b: CGRect, _ sim: Float, own: Bool = false) -> Neighbour {
+        Neighbour(photo: RefPhoto(kind: kind, box: b, anchor: CGPoint(x: b.midX, y: b.midY)), similarity: sim, own: own)
+    }
+    let few = [ref(3, box(0.2, 0.2, 0.6, 0.6), 0.8), ref(3, box(0.2, 0.2, 0.6, 0.6), 0.8)]
+    check(Ideal.plan(for: small, near: few) == Ideal.convention(for: small), "two similar photos are not enough to go on")
+    let wrong = (0..<20).map { _ in ref(0, box(0.4, 0.3, 0.2, 0.25), 0.9) }
+    check(Ideal.plan(for: small, near: wrong).count == 0, "photos of faces say nothing about an object")
+    let weak = (0..<20).map { _ in ref(3, box(0.2, 0.2, 0.6, 0.6), 0.4) }
+    check(Ideal.plan(for: small, near: weak).count == 0, "photos that are not much alike are ignored")
+
+    // enough similar photos move the target towards what they do
+    let centred = (0..<24).map { i in ref(3, box(0.25, 0.3, 0.5, 0.5), 0.75 + Float(i % 5) * 0.02) }
+    let p = Ideal.plan(for: small, near: centred)
+    check(p.count == 24 && p.size > 0.42 && p.size <= 0.5 && near(p.anchor.x, 0.5, 0.04), "24 photos with a large centred subject: aim large and central (size \(p.size), x \(p.anchor.x))")
+    let offside = (0..<24).map { _ in ref(3, box(0.1, 0.4, 0.3, 0.3), 0.8) }   // subject left of centre in the photos
+    let right = Coach.plain(.object, box(0.6, 0.4, 0.2, 0.2))
+    let q = Ideal.plan(for: right, near: offside)
+    check(q.anchor.x > 0.62, "how far off-centre comes from the photos, which side from where the subject is now: \(q.anchor.x)")
+    let mine = centred.prefix(6).map { n in ref(3, box(0.1, 0.1, 0.8, 0.8), n.similarity, own: true) } + (0..<10).map { _ in ref(3, box(0.4, 0.4, 0.2, 0.2), 0.8) }
+    let m = Ideal.plan(for: small, near: mine)
+    check(m.own == 6 && m.size > 0.5, "the user's own photos count for more than their number: size \(m.size)")
+
+    // coaching: size first when zoom cannot do it, then place
+    let ideal = IdealShot(size: 0.4, anchor: CGPoint(x: 0.5, y: 0.5), count: 12, own: 0)
+    var g = Coach.guide(small, ideal: ideal, guide: .thirds, wasAligned: false, zoomIn: false, zoomOut: false)
+    check(g.state == .size && g.primary == "Move closer" && g.place == "Like 12 photos", "too small and no zoom left: move closer (\(g.primary))")
+    g = Coach.guide(small, ideal: ideal, guide: .thirds, wasAligned: false, zoomIn: true, zoomOut: false)
+    check(g.aligned, "too small but auto zoom has room: that is the lens's job, and the placement is already right")
+    check(g.ghost != nil && near(g.ghost!.width, 0.4) && near(g.ghost!.midX, 0.5), "the frame to fit shows the ideal size on the mark")
+    let huge = Coach.plain(.object, box(0.1, 0.1, 0.8, 0.8))
+    g = Coach.guide(huge, ideal: ideal, guide: .thirds, wasAligned: false, zoomIn: false, zoomOut: false)
+    check(g.primary == "Step back", "too large: step back (\(g.primary))")
+    let off = Coach.plain(.object, box(0.1, 0.3, 0.4, 0.4))
+    g = Coach.guide(off, ideal: ideal, guide: .thirds, wasAligned: false, zoomIn: false, zoomOut: false)
+    check(g.state == .move && g.primary == "Pan left", "right size, wrong place: pan (\(g.primary))")
+    g = Coach.guide(off, ideal: ideal, guide: .centre, wasAligned: false, zoomIn: false, zoomOut: false)
+    check(g.place == "Off centre", "an explicit centre guide still rules placement")
+    let conv = Coach.guide(small, ideal: Ideal.convention(for: small), guide: .thirds, wasAligned: false, zoomIn: false, zoomOut: false)
+    check(conv.place == "Usual framing", "with no similar photos it says it is going by the usual framing")
+
+    // auto zoom aims for the ideal size
+    check(near(Coach.zoomRatio(small, want: 0.3), 3.0, 0.01), "auto zoom closes in to the ideal size")
+    check(near(Coach.zoomRatio(Coach.plain(.object, box(0.7, 0.45, 0.1, 0.1)), want: 0.3), 0.45 / 0.3, 0.01), "but still keeps the subject in view")
+
+    // camera angle
+    check(Ideal.tip(kind: .animal, box: nil, scenes: [], pitchDown: 40) == "Get down to its eye level", "a pet from above: get down")
+    check(Ideal.tip(kind: .animal, box: nil, scenes: [], pitchDown: 5).isEmpty, "a pet at eye level: nothing to say")
+    check(!Ideal.tip(kind: .object, box: nil, scenes: ["outdoor", "pizza"], pitchDown: 10).isEmpty, "food from too low gets a tip")
+    check(Ideal.tip(kind: .object, box: nil, scenes: ["food"], pitchDown: 45).isEmpty && Ideal.tip(kind: .object, box: nil, scenes: ["food"], pitchDown: 88).isEmpty, "food at 45 degrees or from above is right")
+    check(!Ideal.tip(kind: .object, box: nil, scenes: ["building"], pitchDown: -15).isEmpty, "a building with the phone tipped back gets a tip")
+    check(Ideal.tip(kind: .object, box: nil, scenes: ["plant"], pitchDown: 30).isEmpty && Ideal.tip(kind: .face, box: box(0.4, 0.3, 0.2, 0.25), scenes: [], pitchDown: 30).isEmpty, "no tip where none applies")
+    check(Ideal.tip(kind: .animal, box: nil, scenes: [], pitchDown: nil).isEmpty, "no tip without knowing the angle")
+
+    // the library: write, read back, search
+    let lib = RefLibrary(dim: 4, scale: 1.2)
+    lib.add(vector: [1, 0, 0, 0], photo: RefPhoto(kind: 3, box: box(0.1, 0.2, 0.3, 0.4), anchor: CGPoint(x: 0.25, y: 0.4)))
+    lib.add(vector: [0, 1, 0, 0], photo: RefPhoto(kind: 0, box: box(0.4, 0.3, 0.2, 0.25), anchor: CGPoint(x: 0.5, y: 0.4)))
+    lib.add(vector: [0.7, 0.7, 0, 0], photo: RefPhoto(kind: 2, box: box(0, 0, 1, 1), anchor: CGPoint(x: 0.5, y: 0.5)))
+    let back = RefLibrary(data: lib.encoded())
+    check(back != nil && back!.count == 3 && back!.dim == 4 && back!.photos[1].kind == 0 && near(back!.photos[0].box.height, 0.4), "a library survives being written and read")
+    var found: [Neighbour] = []
+    back?.nearest(to: [2, 0.2, 0, 0], k: 2, own: true, into: &found)
+    check(found.count == 2 && found[0].photo.kind == 3 && found[1].photo.kind == 2 && found[0].similarity > 0.95 && found[0].own, "the most similar photos come back first: \(found.map { $0.similarity })")
+    check(RefLibrary(data: Data([1, 2, 3])) == nil && RefLibrary(data: Data("PLRFxxxxxxxxxxxxxxxxxxxxxxxx".utf8)) == nil, "a file that is not a library is refused")
+}
+
 // Lock and auto shutter
 do {
     var lock = LockTracker()

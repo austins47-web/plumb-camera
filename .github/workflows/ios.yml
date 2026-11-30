@@ -41,8 +41,10 @@ jobs:
       - name: Coach tests
         run: |
           set -o pipefail
-          swiftc -O ios/Sources/Coach.swift ios/Tests/main.swift -o "$RUNNER_TEMP/coachtest" 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          swiftc -O ios/Sources/Coach.swift ios/Sources/Ideal.swift ios/Tests/main.swift -o "$RUNNER_TEMP/coachtest" 2>&1 | tee "$RUNNER_TEMP/tests.log"
           "$RUNNER_TEMP/coachtest" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+          swiftc -O ios/Sources/Coach.swift ios/Sources/Ideal.swift ios/Tests/library/main.swift -o "$RUNNER_TEMP/librarytest" 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
+          "$RUNNER_TEMP/librarytest" ios/Library/similar.plrf 2>&1 | tee -a "$RUNNER_TEMP/tests.log"
 
       - name: Put the editor's files together
         run: |
