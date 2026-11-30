@@ -1,0 +1,82 @@
+name: Reference library
+
+# Measures a public set of well-made photos (the Unsplash Lite dataset, free for commercial use) with
+# the app's own detectors, and commits the measurements as ios/Library/similar.plrf for the app to
+# compare a live view against. Only numbers are kept: no photo is stored or shipped.
+
+on:
+  push:
+    branches: [ios-dev]
+    paths:
+      - 'ios/reference/**'
+      - '.github/workflows/reference.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: reference
+  cancel-in-progress: true
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the measuring tool
+        run: |
+          set -o pipefail
+          swiftc -O ios/Sources/Coach.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild" 2>&1 | tee "$RUNNER_TEMP/ref.log"
+
+      - name: Fetch the photos
+        run: |
+          set -e
+          COUNT=$(cat ios/reference/count.txt)
+          cd "$RUNNER_TEMP"
+          curl -sSL --retry 3 -o lite.zip https://unsplash.com/data/lite/latest
+          ls -la lite.zip
+          unzip -o -j lite.zip 'photos.tsv000' -d lite
+          python3 "$GITHUB_WORKSPACE/ios/reference/fetch.py" lite/photos.tsv000 "$RUNNER_TEMP/photos" "$COUNT" 2>&1 | tee -a "$RUNNER_TEMP/ref.log"
+
+      - name: Measure them
+        run: |
+          set -o pipefail
+          mkdir -p ios/Library
+          "$RUNNER_TEMP/refbuild" "$RUNNER_TEMP/photos" ios/Library/similar.plrf "$RUNNER_TEMP/report.txt" "$RUNNER_TEMP/scenes.txt" 2>&1 | tee -a "$RUNNER_TEMP/ref.log"
+
+      - name: Commit the library
+        run: |
+          git config user.name "plumb-ci"
+          git config user.email "plumb-ci@users.noreply.github.com"
+          git add ios/Library/similar.plrf
+          git commit --quiet -m "Reference library from run ${GITHUB_RUN_NUMBER}" || echo "library unchanged"
+          git push --quiet origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Report
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          OUT=$(mktemp -d "$RUNNER_TEMP/ci.XXXXXX")
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone --quiet --depth 1 --branch ci "$REMOTE" "$OUT"
+          cd "$OUT"
+          {
+            echo "reference run: ${GITHUB_RUN_NUMBER}"
+            echo "commit: ${GITHUB_SHA}"
+            echo "status: ${JOB_STATUS}"
+            echo "when: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > reference-status.txt
+          tail -c 30000 "$RUNNER_TEMP/ref.log" > reference-log.txt 2>/dev/null || true
+          cp "$RUNNER_TEMP/report.txt" reference-report.txt 2>/dev/null || true
+          cp "$RUNNER_TEMP/scenes.txt" reference-scenes.txt 2>/dev/null || true
+          git config user.name "plumb-ci"; git config user.email "plumb-ci@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "reference run ${GITHUB_RUN_NUMBER}: ${JOB_STATUS}" || exit 0
+          git push --quiet origin ci || true
