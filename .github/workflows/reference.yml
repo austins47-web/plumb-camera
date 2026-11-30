@@ -23,32 +23,60 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
-  build:
+  measure:
     runs-on: macos-15
     timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
       - name: Build the measuring tool
-        run: |
-          set -o pipefail
-          swiftc -O ios/Sources/Coach.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild" 2>&1 | tee "$RUNNER_TEMP/ref.log"
+        run: swiftc -O ios/Sources/Coach.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild"
 
-      - name: Fetch the photos
+      - name: Fetch this part of the photos
         run: |
           set -e
           COUNT=$(cat ios/reference/count.txt)
           cd "$RUNNER_TEMP"
           curl -sSL --retry 3 -o lite.zip https://unsplash.com/data/lite/latest
-          ls -la lite.zip
           unzip -o -j lite.zip 'photos.tsv000' -d lite
-          python3 "$GITHUB_WORKSPACE/ios/reference/fetch.py" lite/photos.tsv000 "$RUNNER_TEMP/photos" "$COUNT" 2>&1 | tee -a "$RUNNER_TEMP/ref.log"
+          python3 "$GITHUB_WORKSPACE/ios/reference/fetch.py" lite/photos.tsv000 "$RUNNER_TEMP/photos" "$COUNT" ${{ matrix.part }} 5
 
       - name: Measure them
         run: |
+          "$RUNNER_TEMP/refbuild" measure "$RUNNER_TEMP/photos" "$RUNNER_TEMP/part-${{ matrix.part }}.plrp" "$RUNNER_TEMP/scenes.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.part }}
+          path: |
+            ${{ runner.temp }}/part-${{ matrix.part }}.plrp
+            ${{ runner.temp }}/scenes.txt
+          retention-days: 2
+
+  merge:
+    needs: measure
+    if: always()
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/parts
+
+      - name: Merge into one library
+        run: |
           set -o pipefail
+          swiftc -O ios/Sources/Coach.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild"
           mkdir -p ios/Library
-          "$RUNNER_TEMP/refbuild" "$RUNNER_TEMP/photos" ios/Library/similar.plrf "$RUNNER_TEMP/report.txt" "$RUNNER_TEMP/scenes.txt" 2>&1 | tee -a "$RUNNER_TEMP/ref.log"
+          ls -la "$RUNNER_TEMP"/parts/* | tee "$RUNNER_TEMP/ref.log"
+          "$RUNNER_TEMP/refbuild" merge ios/Library/similar.plrf "$RUNNER_TEMP/report.txt" "$RUNNER_TEMP"/parts/*/part-*.plrp 2>&1 | tee -a "$RUNNER_TEMP/ref.log"
+          cp "$(ls "$RUNNER_TEMP"/parts/*/scenes.txt | head -1)" "$RUNNER_TEMP/scenes.txt" || true
 
       - name: Commit the library
         run: |
@@ -56,6 +84,7 @@ jobs:
           git config user.email "plumb-ci@users.noreply.github.com"
           git add ios/Library/similar.plrf
           git commit --quiet -m "Reference library from run ${GITHUB_RUN_NUMBER}" || echo "library unchanged"
+          git pull --quiet --rebase origin "${GITHUB_REF_NAME}" || true
           git push --quiet origin "HEAD:${GITHUB_REF_NAME}"
 
       - name: Report
@@ -73,10 +102,9 @@ jobs:
             echo "status: ${JOB_STATUS}"
             echo "when: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > reference-status.txt
-          tail -c 30000 "$RUNNER_TEMP/ref.log" > reference-log.txt 2>/dev/null || true
-          cp "$RUNNER_TEMP/report.txt" reference-report.txt 2>/dev/null || true
+          tail -c 40000 "$RUNNER_TEMP/ref.log" > reference-log.txt 2>/dev/null || true
           cp "$RUNNER_TEMP/scenes.txt" reference-scenes.txt 2>/dev/null || true
           git config user.name "plumb-ci"; git config user.email "plumb-ci@users.noreply.github.com"
           git add -A
           git commit --quiet -m "reference run ${GITHUB_RUN_NUMBER}: ${JOB_STATUS}" || exit 0
-          git push --quiet origin ci || true
+          git push --quiet origin ci || git pull --quiet --rebase origin ci && git push --quiet origin ci || true

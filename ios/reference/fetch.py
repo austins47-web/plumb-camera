@@ -3,6 +3,7 @@ The copies are only measured on the build machine; none of them is kept or shipp
 import concurrent.futures, csv, os, random, sys, urllib.request
 
 tsv, out, count = sys.argv[1], sys.argv[2], int(sys.argv[3])
+shard, shards = (int(sys.argv[4]), int(sys.argv[5])) if len(sys.argv) > 5 else (0, 1)
 os.makedirs(out, exist_ok=True)
 csv.field_size_limit(10 ** 8)
 rows = []
@@ -20,7 +21,9 @@ rows.sort(reverse=True)
 half = min(len(rows), count // 2)
 rest = rows[half:]
 pick = rows[:half] + random.Random(7).sample(rest, min(count - half, len(rest)))
-print('upright photos in the dataset:', len(rows), 'taking', len(pick), flush=True)
+total = len(pick)
+pick = [p for i, p in enumerate(sorted(pick, key=lambda r: r[1])) if i % shards == shard]
+print('upright photos in the dataset:', len(rows), 'taking', total, 'this part', len(pick), flush=True)
 
 def get(item):
     _, pid, url = item
