@@ -23,7 +23,25 @@ env:
   GH_TOKEN: ${{ github.token }}
 
 jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the dataset's photo list once
+        run: |
+          set -e
+          curl -sSL --retry 5 --retry-delay 10 -o lite.zip https://unsplash.com/data/lite/latest
+          ls -la lite.zip
+          unzip -o -j lite.zip 'photos.tsv000' -d lite
+          ls -la lite
+      - uses: actions/upload-artifact@v4
+        with:
+          name: list
+          path: lite/photos.tsv000
+          retention-days: 2
+
   measure:
+    needs: list
     runs-on: macos-15
     timeout-minutes: 55
     strategy:
@@ -33,27 +51,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: list
+          path: ${{ runner.temp }}/lite
+
       - name: Build the measuring tool
-        run: swiftc -O ios/Sources/Coach.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild"
+        run: swiftc -O ios/Sources/Coach.swift ios/Sources/Ideal.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild" 2>&1 | tee "$RUNNER_TEMP/part-${{ matrix.part }}.log"
 
       - name: Fetch this part of the photos
         run: |
-          set -e
+          set -o pipefail
           COUNT=$(cat ios/reference/count.txt)
-          cd "$RUNNER_TEMP"
-          curl -sSL --retry 3 -o lite.zip https://unsplash.com/data/lite/latest
-          unzip -o -j lite.zip 'photos.tsv000' -d lite
-          python3 "$GITHUB_WORKSPACE/ios/reference/fetch.py" lite/photos.tsv000 "$RUNNER_TEMP/photos" "$COUNT" ${{ matrix.part }} 5
+          python3 ios/reference/fetch.py "$RUNNER_TEMP/lite/photos.tsv000" "$RUNNER_TEMP/photos" "$COUNT" ${{ matrix.part }} 5 2>&1 | tee -a "$RUNNER_TEMP/part-${{ matrix.part }}.log"
 
       - name: Measure them
         run: |
-          "$RUNNER_TEMP/refbuild" measure "$RUNNER_TEMP/photos" "$RUNNER_TEMP/part-${{ matrix.part }}.plrp" "$RUNNER_TEMP/scenes.txt"
+          set -o pipefail
+          "$RUNNER_TEMP/refbuild" measure "$RUNNER_TEMP/photos" "$RUNNER_TEMP/part-${{ matrix.part }}.plrp" "$RUNNER_TEMP/scenes.txt" 2>&1 | tee -a "$RUNNER_TEMP/part-${{ matrix.part }}.log"
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: part-${{ matrix.part }}
           path: |
             ${{ runner.temp }}/part-${{ matrix.part }}.plrp
+            ${{ runner.temp }}/part-${{ matrix.part }}.log
             ${{ runner.temp }}/scenes.txt
           retention-days: 2
 
@@ -72,11 +95,11 @@ jobs:
       - name: Merge into one library
         run: |
           set -o pipefail
-          swiftc -O ios/Sources/Coach.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild"
+          swiftc -O ios/Sources/Coach.swift ios/Sources/Ideal.swift ios/Sources/Analyzer.swift ios/reference/main.swift -o "$RUNNER_TEMP/refbuild"
           mkdir -p ios/Library
-          ls -la "$RUNNER_TEMP"/parts/* | tee "$RUNNER_TEMP/ref.log"
+          for f in "$RUNNER_TEMP"/parts/*/part-*.log; do echo "== $f"; tail -5 "$f"; done | tee "$RUNNER_TEMP/ref.log"
           "$RUNNER_TEMP/refbuild" merge ios/Library/similar.plrf "$RUNNER_TEMP/report.txt" "$RUNNER_TEMP"/parts/*/part-*.plrp 2>&1 | tee -a "$RUNNER_TEMP/ref.log"
-          cp "$(ls "$RUNNER_TEMP"/parts/*/scenes.txt | head -1)" "$RUNNER_TEMP/scenes.txt" || true
+          cp "$(ls "$RUNNER_TEMP"/parts/part-*/scenes.txt | head -1)" "$RUNNER_TEMP/scenes.txt" || true
 
       - name: Commit the library
         run: |

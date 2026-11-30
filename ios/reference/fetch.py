@@ -41,6 +41,6 @@ def get(item):
             pass
     return 0
 
-with concurrent.futures.ThreadPoolExecutor(24) as ex:
+with concurrent.futures.ThreadPoolExecutor(12) as ex:
     got = sum(ex.map(get, pick))
 print('fetched', got, 'of', len(pick), flush=True)

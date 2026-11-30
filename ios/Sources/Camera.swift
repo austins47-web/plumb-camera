@@ -399,8 +399,15 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
                 if now - self.lastScene >= 1.0 {
                     self.lastScene = now
                     if let scene = self.analyzer.describe(image: cg) {
-                        found.similar = self.taste.nearest(scene.print)
+                        let near = self.taste.nearest(scene.print)
+                        found.similar = near
                         found.scenes = scene.labels.map { $0.name }
+                        // demo only: show that the search ran and what it found
+                        if found.note.isEmpty {
+                            found.note = String(format: "similar photos: best %.2f, 20th %.2f; scene %@", near.first?.similarity ?? 0, near.count > 19 ? near[19].similarity : 0, scene.labels.first?.name ?? "?")
+                        }
+                    } else if found.note.isEmpty {
+                        found.note = "no fingerprint on this machine"
                     }
                 }
             }
