@@ -61,6 +61,7 @@ jobs:
           TensorFlow.js 4.22.0 (tf.min.js), Apache License 2.0, https://github.com/tensorflow/tfjs
           U2-Net-p weights (model/u2netp-weights.json), Apache License 2.0, https://github.com/xuebinqin/U-2-Net
           BlazeFace weights (model/face-weights.json), Apache License 2.0, MediaPipe, https://github.com/google-ai-edge/mediapipe
+          Reference library (Library/similar.plrf): measurements made from the Unsplash Lite dataset, https://github.com/unsplash/datasets
           TXT
           ls -la "$GITHUB_WORKSPACE/ios/web" "$GITHUB_WORKSPACE/ios/web/model"
 
