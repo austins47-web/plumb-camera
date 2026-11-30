@@ -1,28 +1,39 @@
-upright photos in the dataset: 10340 taking 300
-fetched 300 of 300
-photos to measure: 300
-scene names Vision knows: 1303
-measured 300 in 217 s on 3 workers
-fingerprint: 768 numbers, largest 0.637, scale 0.4807
-library: 300 photos, 235 KB
-face: 4  height 0.09/0.11/0.14  width 0.17  off-centre 0.06/0.07/0.07  anchor y 0.48/0.50/0.67
-person: 4  height 0.15/0.23/0.25  width 0.19  off-centre 0.03/0.19/0.27  anchor y 0.53/0.53/0.60
-animal: 14  height 0.36/0.50/0.56  width 0.66  off-centre 0.03/0.05/0.10  anchor y 0.47/0.54/0.61
-object: 252  height 0.33/0.57/0.74  width 0.59  off-centre 0.01/0.04/0.09  anchor y 0.46/0.51/0.59
-no subject: 26  height 0.00/0.00/0.00  width 0.00  off-centre 0.00/0.00/0.00  anchor y 0.50/0.50/0.50
-most common scenes: outdoor 109, plant 55, animal 26, structure 22, liquid 19, material 8, people 6, frozen 5, rocks 5, land 4, fire 4, art 3, adult 2, flower 2, night_sky 2, utensil 2, container 2, cord 2, clothing 1, camping 1, grass 1, drink 1, document 1, tableware 1, umbrella 1, light 1, foliage 1
-  object [liquid water underwater] -> object:plant(0.79)  object:plant(0.77)  object:foliage(0.75)  object:plant(0.74)  object:?(0.73)  object:plant(0.73)
-  object [outdoor land grass] -> object:outdoor(0.78)  object:rocks(0.70)  object:outdoor(0.69)  object:outdoor(0.68)  object:outdoor(0.67)  object:outdoor(0.66)
-  object [structure rocks outdoor] -> no subject:outdoor(0.80)  object:outdoor(0.79)  object:outdoor(0.79)  object:outdoor(0.79)  object:outdoor(0.78)  object:outdoor(0.76)
-  object [structure rocks land] -> object:rocks(0.81)  object:structure(0.78)  object:outdoor(0.77)  object:liquid(0.77)  object:liquid(0.76)  object:outdoor(0.76)
-  person [adult people liquid] -> object:outdoor(0.78)  object:liquid(0.72)  object:structure(0.70)  object:structure(0.69)  object:outdoor(0.68)  object:outdoor(0.66)
-  object [structure rocks cave] -> object:outdoor(0.79)  object:outdoor(0.77)  person:structure(0.73)  object:outdoor(0.73)  object:rocks(0.72)  person:outdoor(0.72)
-  animal [plant foliage animal] -> animal:structure(0.79)  animal:outdoor(0.71)  animal:?(0.70)  animal:animal(0.67)  animal:structure(0.67)  object:animal(0.65)
-  object [rocks structure liquid] -> object:structure(0.83)  object:outdoor(0.81)  object:structure(0.81)  object:outdoor(0.80)  object:liquid(0.79)  object:rocks(0.79)
-  object [outdoor sky night_sky] -> object:outdoor(0.75)  object:outdoor(0.73)  object:outdoor(0.73)  object:night_sky(0.73)  person:people(0.73)  object:outdoor(0.72)
-  object [outdoor sky cloudy] -> object:outdoor(0.82)  no subject:outdoor(0.81)  object:outdoor(0.78)  object:outdoor(0.77)  object:outdoor(0.74)  object:outdoor(0.73)
-  object [structure wood_processed people] -> no subject:frozen(0.71)  object:animal(0.67)  animal:material(0.65)  animal:structure(0.64)  object:plant(0.61)  animal:?(0.60)
-  object [plant decorative_plant material] -> object:plant(0.72)  object:plant(0.69)  object:container(0.69)  object:art(0.68)  object:plant(0.67)  object:liquid(0.66)
-  no subject [outdoor night_sky sky] -> object:outdoor(0.79)  object:night_sky(0.77)  no subject:outdoor(0.77)  object:outdoor(0.77)  object:outdoor(0.76)  no subject:outdoor(0.75)
-  object [outdoor sky sunset_sunrise] -> object:outdoor(0.85)  object:outdoor(0.84)  object:outdoor(0.84)  object:outdoor(0.80)  object:outdoor(0.80)  object:outdoor(0.78)
-neighbours sharing the subject kind: 79% (6000 checks); similarity of the 20th neighbour: median 0.65, low 0.57
+total 12936
+drwxr-xr-x  4 runner  staff      128 Nov 30 20:15 .
+drwxr-xr-x  3 runner  staff       96 Nov 30 20:15 ..
+-rw-r--r--  1 runner  staff  6449295 Nov 30 20:15 part-3.plrp
+-rw-r--r--  1 runner  staff    11193 Nov 30 20:15 scenes.txt
+photos measured: 2068
+fingerprint: 768 numbers, largest 0.656, scale 0.4792
+library: 2068 photos, 1617 KB
+face: 77  height 0.06/0.10/0.15  width 0.14  off-centre 0.02/0.04/0.07  anchor y 0.33/0.40/0.51
+person: 65  height 0.15/0.20/0.27  width 0.18  off-centre 0.01/0.04/0.18  anchor y 0.34/0.42/0.54
+animal: 101  height 0.33/0.42/0.59  width 0.52  off-centre 0.03/0.07/0.12  anchor y 0.50/0.57/0.64
+object: 1704  height 0.27/0.51/0.69  width 0.58  off-centre 0.01/0.04/0.10  anchor y 0.46/0.52/0.61
+no subject: 121  height 0.00/0.00/0.00  width 0.00  off-centre 0.00/0.00/0.00  anchor y 0.50/0.50/0.50
+most common scenes: outdoor 646, plant 375, animal 199, structure 186, liquid 140, people 84, frozen 74, rocks 42, material 26, art 23, adult 22, land 19, container 17, fire 16, food 15, machine 10, cord 10, night_sky 9, clothing 9, grass 7, blue_sky 7, flower 7, recreation 6, celebration 5, light 5, utensil 4, palm_tree 4, lamppost 3, tool 3, drink 3, book 3, toy 2, candle 2, document 2, lake 2, camping 2, cactus 2, daisy 1, coffee 1, coconut 1, umbrella 1, tableware 1, fence 1, consumer_electronics 1, barrel 1, domicile 1, clover 1, conveyance 1, airshow 1, headphones 1, aircraft 1, music 1, bedding 1, citrus_fruit 1
+  object [animal mammal rodent] -> object:material(0.75)  animal:animal(0.72)  animal:frozen(0.72)  object:animal(0.71)  animal:animal(0.70)  animal:?(0.70)
+  face [people adult] -> face:people(0.72)  person:people(0.69)  face:adult(0.68)  face:clothing(0.65)  face:adult(0.64)  face:adult(0.64)
+  object [rocks structure outdoor] -> object:land(0.83)  object:structure(0.80)  object:rocks(0.79)  object:structure(0.79)  object:outdoor(0.78)  animal:rocks(0.78)
+  object [plant flower tulip] -> object:plant(0.83)  object:outdoor(0.77)  object:outdoor(0.77)  object:container(0.74)  object:plant(0.73)  object:plant(0.72)
+  object [liquid water plant] -> object:structure(0.82)  object:structure(0.80)  object:liquid(0.79)  object:frozen(0.79)  object:?(0.78)  object:structure(0.78)
+  object [outdoor sky sunset_sunrise] -> object:outdoor(0.79)  object:outdoor(0.77)  object:outdoor(0.77)  object:outdoor(0.77)  object:people(0.76)  object:outdoor(0.76)
+  object [outdoor sky blue_sky] -> object:music(0.72)  object:?(0.71)  object:liquid(0.69)  object:airshow(0.69)  object:outdoor(0.68)  object:liquid(0.68)
+  object [people adult plant] -> face:people(0.80)  object:plant(0.78)  object:outdoor(0.78)  face:plant(0.76)  object:outdoor(0.76)  object:plant(0.76)
+  object [outdoor sky sunset_sunrise] -> object:outdoor(0.89)  object:outdoor(0.87)  object:outdoor(0.86)  object:outdoor(0.85)  object:liquid(0.84)  object:liquid(0.84)
+  object [plant flower rose] -> object:plant(0.93)  object:plant(0.91)  object:container(0.89)  object:plant(0.85)  object:plant(0.83)  object:plant(0.83)
+  object [outdoor sky cloudy] -> object:rocks(0.80)  object:outdoor(0.79)  object:liquid(0.79)  object:outdoor(0.78)  object:outdoor(0.78)  object:liquid(0.77)
+  object [plant foliage structure] -> object:structure(0.81)  object:plant(0.80)  object:plant(0.80)  object:plant(0.80)  object:plant(0.79)  object:structure(0.78)
+  object [animal jellyfish outdoor] -> object:outdoor(0.69)  object:outdoor(0.67)  object:outdoor(0.66)  object:plant(0.66)  object:outdoor(0.66)  object:outdoor(0.66)
+  person [people adult outdoor] -> person:people(0.75)  object:people(0.74)  object:adult(0.73)  object:people(0.72)  object:structure(0.72)  object:structure(0.71)
+  object [container vase structure] -> object:plant(0.75)  object:plant(0.75)  object:plant(0.75)  object:plant(0.75)  object:plant(0.73)  object:structure(0.73)
+  object [outdoor sky sunset_sunrise] -> object:outdoor(0.87)  object:outdoor(0.85)  object:outdoor(0.85)  object:outdoor(0.85)  object:outdoor(0.84)  object:outdoor(0.84)
+  object [outdoor sky sunset_sunrise] -> object:outdoor(0.82)  object:outdoor(0.82)  object:outdoor(0.81)  object:outdoor(0.81)  object:outdoor(0.81)  object:outdoor(0.79)
+  object [outdoor sky cloudy] -> object:outdoor(0.84)  object:outdoor(0.84)  object:outdoor(0.83)  object:outdoor(0.83)  object:outdoor(0.82)  object:outdoor(0.82)
+  object [plant foliage] -> object:plant(0.79)  object:plant(0.78)  no subject:plant(0.78)  object:plant(0.77)  no subject:plant(0.77)  object:plant(0.77)
+  no subject [outdoor sky night_sky] -> object:outdoor(0.81)  object:night_sky(0.80)  object:night_sky(0.79)  object:night_sky(0.79)  object:outdoor(0.79)  object:outdoor(0.79)
+  no subject [liquid ocean water] -> object:outdoor(0.76)  object:outdoor(0.72)  object:liquid(0.72)  object:liquid(0.71)  object:outdoor(0.71)  object:liquid(0.70)
+  object [people adult liquid] -> object:recreation(0.84)  object:liquid(0.83)  object:liquid(0.83)  object:animal(0.82)  object:land(0.78)  object:structure(0.78)
+  object [outdoor sky aurora] -> object:outdoor(0.87)  object:outdoor(0.85)  object:outdoor(0.84)  object:outdoor(0.81)  object:outdoor(0.81)  object:outdoor(0.81)
+  object [outdoor sky cloudy] -> object:outdoor(0.84)  no subject:outdoor(0.83)  object:outdoor(0.82)  object:outdoor(0.81)  object:outdoor(0.81)  object:outdoor(0.80)
+neighbours sharing the subject kind: 81% (5180 checks); similarity of the 20th neighbour: median 0.73, low 0.65
