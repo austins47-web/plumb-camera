@@ -412,6 +412,15 @@ final class Camera: NSObject, ObservableObject, AVCapturePhotoCaptureDelegate, A
                 }
             }
             if let f = made.face { found.faces = [f] }
+            // Demo only: stand-in similar photos, so the path from them to the coaching can be seen without a real scene.
+            if UserDefaults.standard.bool(forKey: "demoSimilar") {
+                let face = made.face != nil
+                found.similar = (0..<30).map { i in
+                    let box = face ? CGRect(x: 0.4, y: 0.28, width: 0.2, height: 0.21) : CGRect(x: 0.2, y: 0.25, width: 0.6, height: 0.5)
+                    return Neighbour(photo: RefPhoto(kind: face ? 0 : 3, box: box, anchor: CGPoint(x: 0.5, y: face ? 0.37 : 0.5)), similarity: 0.8, own: i < 5)
+                }
+                found.note = "demo: 30 stand-in similar photos"
+            }
             found.zoom = z
             found.ramping = moving
             DispatchQueue.main.async {

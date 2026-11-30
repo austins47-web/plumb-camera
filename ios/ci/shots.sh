@@ -32,6 +32,7 @@ shot() {
 shot object 7 -demo 1 -autoZoom YES
 shot tapped 14 -demo 1 -autoZoom YES -demoTapX 0.68 -demoTapY 0.60
 shot person 9 -demo 2 -autoZoom YES
+shot similar 14 -demo 2 -autoZoom YES -demoSimilar YES
 shot options 5 -demo 1 -demoSheet YES
 shot editor 20 -demo 1 -demoEdit YES
 xcrun simctl privacy "$UDID" grant photos-add "$BUNDLE"
