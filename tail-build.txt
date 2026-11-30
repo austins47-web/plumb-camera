@@ -1,10 +1,10 @@
-ymbols.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/PhotoPicker.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/PlumbApp.swift /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Plumb' from project 'Plumb')
+edSources/GeneratedAssetSymbols.swift (in target 'Plumb' from project 'Plumb')
 
-SwiftCompile normal arm64 /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/PhotoPicker.swift (in target 'Plumb' from project 'Plumb')
+SwiftCompile normal arm64 /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/PlumbApp.swift (in target 'Plumb' from project 'Plumb')
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
     
 
-SwiftCompile normal arm64 /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/PlumbApp.swift (in target 'Plumb' from project 'Plumb')
+SwiftCompile normal arm64 /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Taste.swift (in target 'Plumb' from project 'Plumb')
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
     
 
@@ -49,7 +49,7 @@ Copy /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/De
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
     builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Objects-normal/arm64/Plumb.swiftsourceinfo /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
 
-SwiftCompile normal arm64 Compiling\ Analyzer.swift,\ Camera.swift,\ CameraScreen.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Analyzer.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Camera.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/CameraScreen.swift (in target 'Plumb' from project 'Plumb')
+SwiftCompile normal arm64 Compiling\ Analyzer.swift,\ Camera.swift,\ CameraScreen.swift,\ Coach.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Analyzer.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Camera.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/CameraScreen.swift /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Coach.swift (in target 'Plumb' from project 'Plumb')
 SwiftCompile normal arm64 /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Analyzer.swift (in target 'Plumb' from project 'Plumb')
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
     
@@ -62,11 +62,15 @@ SwiftCompile normal arm64 /Users/runner/work/plumb-camera/plumb-camera/ios/Sourc
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
     
 
-SwiftDriverJobDiscovery normal arm64 Compiling PhotoPicker.swift, PlumbApp.swift, GeneratedAssetSymbols.swift (in target 'Plumb' from project 'Plumb')
+SwiftCompile normal arm64 /Users/runner/work/plumb-camera/plumb-camera/ios/Sources/Coach.swift (in target 'Plumb' from project 'Plumb')
+    cd /Users/runner/work/plumb-camera/plumb-camera/ios
+    
 
-SwiftDriverJobDiscovery normal arm64 Compiling Coach.swift, CoachEngine.swift, Editor.swift (in target 'Plumb' from project 'Plumb')
+SwiftDriverJobDiscovery normal arm64 Compiling PlumbApp.swift, Taste.swift, GeneratedAssetSymbols.swift (in target 'Plumb' from project 'Plumb')
 
-SwiftDriverJobDiscovery normal arm64 Compiling Analyzer.swift, Camera.swift, CameraScreen.swift (in target 'Plumb' from project 'Plumb')
+SwiftDriverJobDiscovery normal arm64 Compiling CoachEngine.swift, Editor.swift, Ideal.swift, PhotoPicker.swift (in target 'Plumb' from project 'Plumb')
+
+SwiftDriverJobDiscovery normal arm64 Compiling Analyzer.swift, Camera.swift, CameraScreen.swift, Coach.swift (in target 'Plumb' from project 'Plumb')
 
 SwiftDriver\ Compilation Plumb normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Plumb' from project 'Plumb')
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
@@ -93,14 +97,14 @@ Ignoring --strip-bitcode because --sign was not passed
 ExtractAppIntentsMetadata (in target 'Plumb' from project 'Plumb')
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
     /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --module-name Plumb --sdk-root /Applications/Xcode_16.4.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator18.5.sdk --xcode-version 16F6 --platform-family iOS --deployment-target 16.0 --bundle-identifier com.austins47.plumb --output /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app --target-triple arm64-apple-ios16.0-simulator --binary-file /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app/Plumb --dependency-file /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Objects-normal/arm64/Plumb_dependency_info.dat --stringsdata-file /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Objects-normal/arm64/Plumb.SwiftFileList --metadata-file-list /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Plumb.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Plumb.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Objects-normal/arm64/Plumb.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
-2026-11-28 00:45:34.346 appintentsmetadataprocessor[13752:39828] Starting appintentsmetadataprocessor export
-2026-11-28 00:45:34.350 appintentsmetadataprocessor[13752:39828] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+2026-11-30 19:53:40.423 appintentsmetadataprocessor[2544:10618] Starting appintentsmetadataprocessor export
+2026-11-30 19:53:40.435 appintentsmetadataprocessor[2544:10618] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
 
 AppIntentsSSUTraining (in target 'Plumb' from project 'Plumb')
     cd /Users/runner/work/plumb-camera/plumb-camera/ios
     /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsnltrainingprocessor --infoplist-path /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app/Info.plist --temp-dir-path /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/ssu --bundle-id com.austins47.plumb --product-path /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app --extracted-metadata-path /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app/Metadata.appintents --metadata-file-list /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Intermediates.noindex/Plumb.build/Debug-iphonesimulator/Plumb.build/Plumb.DependencyMetadataFileList --archive-ssu-assets
-2026-11-28 00:45:34.377 appintentsnltrainingprocessor[13753:39830] Parsing options for appintentsnltrainingprocessor
-2026-11-28 00:45:34.378 appintentsnltrainingprocessor[13753:39830] No AppShortcuts found - Skipping.
+2026-11-30 19:53:40.508 appintentsnltrainingprocessor[2546:10626] Parsing options for appintentsnltrainingprocessor
+2026-11-30 19:53:40.509 appintentsnltrainingprocessor[2546:10626] No AppShortcuts found - Skipping.
 
 RegisterExecutionPolicyException /Users/runner/work/plumb-camera/plumb-camera/ios/simbuild/Build/Products/Debug-iphonesimulator/Plumb.app (in target 'Plumb' from project 'Plumb')
     cd /Users/runner/work/plumb-camera/plumb-camera/ios

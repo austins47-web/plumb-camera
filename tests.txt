@@ -1,1 +1,8 @@
-coach tests: 60 passed, 0 failed
+coach tests: 89 passed, 0 failed
+library check: 300 photos, fingerprint of 768
+  face: 4 photos, too few to check
+  person: 4 photos, too few to check
+  animal: 14 photos (typical size 0.56, off-centre 0.05, height 0.54); 14 asked, 64% had enough similar photos (about 9 each; 6th most similar of the kind 0.63)
+      size error, similar photos against one-size: x1.28 vs x1.28   off-centre: 0.052 vs 0.038   height: 0.067 vs 0.067
+  object: 252 photos (typical size 0.59, off-centre 0.04, height 0.51); 252 asked, 81% had enough similar photos (about 27 each; 6th most similar of the kind 0.66)
+      size error, similar photos against one-size: x1.21 vs x1.34   off-centre: 0.025 vs 0.027   height: 0.057 vs 0.062
